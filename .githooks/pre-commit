@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 RS-Key contributors
+set -eu
+
+if git diff --cached --quiet --; then
+  echo "No staged changes."
+  exit 0
+fi
+
+tools=$(git rev-parse --path-format=absolute --git-path rskey-tools)
+export PATH="$tools:$PWD/node_modules/.bin:$PATH"
+for tool in betterleaks biome; do
+  command -v "$tool" >/dev/null || {
+    echo "$tool is required. See the pre-commit instructions in README.md." >&2
+    exit 1
+  }
+done
+
+# Use the proposed tree even on the first commit or with partially staged files.
+snapshot=$(mktemp -d "${TMPDIR:-/tmp}/rskey-index.XXXXXXXX")
+trap 'rm -rf "$snapshot"' EXIT
+trap 'exit 1' HUP INT TERM
+git checkout-index --all --prefix="$snapshot/"
+unset BETTERLEAKS_VALIDATE BETTERLEAKS_ANALYZE
+betterleaks fs --no-banner --redact=100 --no-allow-signatures "$snapshot"
+git diff --cached --check
+cd "$snapshot"
+biome lint --error-on-warnings .

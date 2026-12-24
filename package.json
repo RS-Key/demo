@@ -1,0 +1,34 @@
+{
+  "name": "rskey-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "build": "node scripts.mjs build",
+    "dev": "node scripts.mjs dev",
+    "preview": "node scripts.mjs preview",
+    "lint": "biome lint --error-on-warnings .",
+    "audit:deps": "npm audit --package-lock-only --include=dev --audit-level=moderate --ignore-scripts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2",
+    "@noble/post-quantum": "0.8.1",
+    "@peculiar/x509": "3.1.0",
+    "reflect-metadata": "0.2.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
