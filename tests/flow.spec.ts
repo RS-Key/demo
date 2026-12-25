@@ -112,6 +112,46 @@ test('cancellation and timeout return control to the user', async ({ page }) => 
   await expect(page.getByText(/TimeoutError|NotAllowedError/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Create passkey' })).toBeEnabled()
 })
+test('the bar of a pending request moves nothing on the page', async ({ page }) => {
+  await key(page, false)
+  for (const [width, height] of [
+    [320, 700],
+    [390, 844],
+    [800, 900],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/')
+    const title = page.getByRole('heading', { name: 'Playground', exact: true })
+    const before = await title.boundingBox()
+    await click(page, 'Create passkey')
+    const bar = page.locator('.pending')
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    expect(await title.boundingBox(), String(width)).toEqual(before)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await click(page, 'Cancel')
+    await expect(bar).toHaveCount(0)
+  }
+})
+test('the bar of a pending request does not cover the open board', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // The request waits for the user, and the board must not answer it.
+  await page.addInitScript(() => {
+    navigator.credentials.create = () => new Promise(() => {})
+  })
+  for (const width of [801, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    await page.locator('.board-surface.ready').waitFor({ state: 'attached' })
+    await page.locator('.board-rest').click()
+    await click(page, 'Create passkey')
+    const bar = await page.locator('.pending').boundingBox()
+    const board = await page.locator('.board-live').boundingBox()
+    if (!bar || !board) throw Error('Missing box')
+    expect(bar.x, String(width)).toBeGreaterThanOrEqual(0)
+    expect(bar.x + bar.width, String(width)).toBeLessThanOrEqual(board.x)
+  }
+})
 test('mobile menu, theme, editor and page widths', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

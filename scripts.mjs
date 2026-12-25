@@ -24,19 +24,34 @@ async function compile() {
     if (!file) throw Error('Missing license for ' + name)
     notices.push(name + ' ' + pkg.version + '\n' + (await readFile(path + '/' + file, 'utf8')))
   }
+  notices.push('RP2350 boot ROM\n' + (await readFile('src/wasm/bootrom-LICENSE.txt', 'utf8')))
   await writeFile('dist/THIRD_PARTY_NOTICES.txt', notices.join('\n\n'))
-  await build({
-    entryPoints: ['src/app.ts', 'src/styles.css'],
+  const common = {
     outdir: 'dist',
     entryNames: '[name]-[hash]',
     bundle: true,
     format: 'esm',
-    splitting: true,
     platform: 'browser',
     target: 'es2022',
     minify: true,
     legalComments: 'eof',
+  }
+  const worker = await build({
+    ...common,
+    entryPoints: ['src/emulator.worker.ts'],
+    loader: { '.wasm': 'file', '.bin': 'file' },
+    metafile: true,
+  })
+  const workerFile = Object.keys(worker.metafile.outputs).find((file) => file.endsWith('.js'))
+  await build({
+    ...common,
+    entryPoints: ['src/app.ts', 'src/styles.css'],
+    splitting: true,
+    define: { EMULATOR_WORKER: JSON.stringify(workerFile.replace('dist/', './')) },
     external: ['./assets/*', 'assets/*'],
+    loader: { '.gz': 'binary' },
+    // The usual decoder is WebAssembly, which the CSP does not permit. This one is plain JavaScript.
+    alias: { 'meshoptimizer/decoder': './node_modules/meshoptimizer/meshopt_decoder_reference.js' },
   })
   let html = await readFile('index.html', 'utf8')
   for (const asset of await readdir('dist')) {
@@ -54,7 +69,9 @@ if (mode === 'dev' || mode === 'preview') {
     '.css': 'text/css',
     '.js': 'text/javascript',
     '.html': 'text/html',
+    '.png': 'image/png',
     '.svg': 'image/svg+xml',
+    '.wasm': 'application/wasm',
     '.webp': 'image/webp',
     '.woff2': 'font/woff2',
   }

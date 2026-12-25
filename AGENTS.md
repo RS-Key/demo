@@ -20,6 +20,7 @@ the port. Rebuild with `npm run build` and refresh after edits. Reload clears ev
 | Form fields or advanced JSON | [playground.ts](src/playground.ts), [editor.ts](src/editor.ts), [picker.ts](src/picker.ts), [request.ts](src/request.ts) | Actual submitted request and editor state after cancellation |
 | Browser operation or storage | [session.ts](src/session.ts), [storage.ts](src/storage.ts), [vault.ts](src/vault.ts) | Replay, cancellation, reload, duplicate import and clear |
 | Wire bytes or verification | [bytes.ts](src/bytes.ts), [protocol.ts](src/protocol.ts), [verify.ts](src/verify.ts), [algorithms.ts](src/algorithms.ts) | Valid fixture and a failure for the exact check changed |
+| Emulator or firmware download | [emulator.ts](src/emulator.ts), [emulator.worker.ts](src/emulator.worker.ts), [firmware.ts](src/firmware.ts), [hooks.ts](src/hooks.ts) | Nothing loads before a click, native calls after closing, `LIVE_FIRMWARE=1` test |
 | Event history, diagnostics or exports | [history.ts](src/history.ts), [inspector.ts](src/inspector.ts), [compat.ts](src/compat.ts) | Selected operation, redaction and downloaded JSON |
 
 ## Keep the trust boundary visible
@@ -28,6 +29,8 @@ the port. Rebuild with `npm run build` and refresh after edits. Reload clears ev
   authenticator. The app has no server session, hardware bridge or authority to grant access.
 - Keep the page self-contained. Preserve the CSP in `index.html`, including
   `connect-src 'none'`. Bundle scripts, fonts and icons locally. Use relative asset paths.
+  Only the emulator worker uses the network and WebAssembly. It loads after the board opens,
+  and asks only the flasher API for firmware. Never commit firmware images.
 - Treat requests, responses, imports and browser errors as untrusted. Validate at
   the boundary. Render text with [ui.ts](src/ui.ts) DOM helpers. Avoid HTML injection.
 - Keep one operation in flight. Reserve the challenge before handing control to the

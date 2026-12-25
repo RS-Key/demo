@@ -2,10 +2,12 @@
 // Copyright (C) 2026 RS-Key contributors
 
 import { compatibility } from './compat.ts'
+import { requested } from './device.ts'
 import { historyView } from './history.ts'
 import { closePicker } from './picker.ts'
 import { playground, savedKeys } from './playground.ts'
 import { type Operation, cancel } from './session.ts'
+import { stage } from './stage.ts'
 import { el, errorBox, headline, note, notice } from './ui.ts'
 import type { Saved } from './storage.ts'
 
@@ -15,6 +17,7 @@ const menu = document.querySelector('.menu') as HTMLButtonElement
 const session: Operation[] = []
 let chosen = 0
 let workspace: ReturnType<typeof playground>
+let board: ReturnType<typeof stage>
 let page = 'playground'
 
 function toggle(open: boolean) {
@@ -61,6 +64,7 @@ function record(op: Operation | null) {
   if (page === 'inspector') render()
 }
 function render() {
+  board.leave()
   main.replaceChildren()
   const name = page[0].toUpperCase() + page.slice(1)
   document.title = (page === 'playground' ? '' : name + ' · ') + 'WebAuthn Playground · RS-Key'
@@ -69,13 +73,15 @@ function render() {
     else a.removeAttribute('aria-current')
   }
   if (page === 'playground') {
-    main.append(workspace.container)
+    main.append(board.layout)
+    board.arrive()
     return
   }
   const section = el('section', 'wrap tool')
   const title = el('div', 'title', headline('WebAuthn Playground'), el('h1', '', name))
   section.append(title)
   main.append(section)
+  board.arrive(title)
   if (page === 'inspector') {
     section.append(
       historyView(session, chosen, (index) => {
@@ -115,6 +121,7 @@ async function start() {
       'For local WebAuthn, open http://localhost:' + location.port + '/ instead of the numeric IP address.',
     )
   workspace = playground(records, record, showInspector)
+  board = stage(workspace.container, requested(location.search), () => go('playground'))
   window.addEventListener('hashchange', navigate)
   navigate()
 }

@@ -32,6 +32,34 @@ page. Each step has its own user verification policy, extensions, request previe
 editor. Collapsing settings or visiting Inspector keeps your edits active until you reset
 the form or reload. Expand **Registered credentials** to manage saved public keys.
 
+## Touchscreen board
+
+A 3D model of the Waveshare RP2350-Touch-LCD-2.8 hangs next to the forms. Select it to bring the
+display closer and start an emulator with real RS-Key firmware. Nothing of the emulator loads
+before that. The page gets the latest stable release for this display from the web flasher.
+
+While the board is open, the emulated key answers the passkey requests of this page in place of
+your browser. Touch the display to answer. Hold the blue button to approve a sign-in. To use user
+verification, first set a PIN on the display under **Settings**, **Security**, **Set FIDO PIN**.
+The emulated key gives no output for extensions other than `credProps`, and has no autofill.
+**RESET** restarts the board and **BAT_PWR** works as on the board. **BOOT** only moves.
+A press on the body tilts the board a little.
+
+**Close** or Escape stops the emulator, puts the board back and returns the requests to your
+browser. The key and its firmware stay in this browser for the next visit. Only one tab can run
+the emulator.
+
+A link can name a build, as the web flasher does: `?release=v0.5.0` or `?preview=49474697139:1`.
+The emulator then opens at once with that build. It needs v0.4.11 or later.
+
+The touchscreen needs a pointer. The buttons and **Close** also work from the keyboard. Without
+WebGL 2 the board is left out and the forms use the full width.
+
+On the other pages the board moves next to the title. Select it there to go back to the emulator.
+
+When the system asks for reduced motion, the page does not load the 3D model. It shows still
+pictures of the board and changes between them at once. The board then stays in the Playground. The screen and the buttons still work.
+
 ## Tools
 
 - **Registration settings** include presets for hardware keys, passwordless sign-in, resident keys, UV,
@@ -72,7 +100,12 @@ Passkey providers may sync credentials independently.
 
 The application calls native WebAuthn and Web Crypto. It sends no ceremony data to a backend.
 Scripts, fonts, icons and verifier libraries ship with the static build. A restrictive CSP
-blocks network APIs and third-party scripts. The RP ID is pinned to the current hostname.
+blocks network APIs and third-party scripts on the page. The emulator runs in a worker. Only this
+worker uses the network. It asks `rskey.fob.wtf` for firmware, which comes from
+`rskey-assets.cofob.dev`, and checks its SHA-256.
+
+The emulated key has no secure hardware. Its private keys and PIN data are in IndexedDB without
+protection. Use it for test accounts only. The RP ID is pinned to the current hostname.
 The production host is `demo.rskey.dev`. IndexedDB is origin-specific, including the port.
 Avoid sharing an origin with untrusted projects.
 
@@ -88,8 +121,8 @@ The default report excludes raw messages, account and credential identifiers, ce
 PRF results and browser exception text. Review browser information before posting an issue.
 Full operation and credential exports contain identifying information. PRF results are held
 only for the latest operation and require an explicit reveal. Reloading clears session history.
-**Clear local data** removes saved credentials, used challenge hashes and session results in
-this tab. Close other tabs to discard copies held in memory.
+**Clear local data** removes saved credentials, used challenge hashes, the emulated key and session
+results in this tab. Close other tabs to discard copies held in memory.
 
 ## Build and test
 
@@ -102,6 +135,8 @@ npm run check
 and Chromium integration tests. To use an installed Chrome, run `CHROME_CHANNEL=chrome npm run check`.
 Playwright serves the build on localhost:4822. Its CDP virtual authenticator exercises
 registration, assertions, local persistence, PRF, largeBlob, cancellation and exports.
+The emulator tests use an empty firmware image and no network. To test the released firmware, run
+`LIVE_FIRMWARE=1 npx playwright test emulator`.
 These tests do not establish interoperability with physical devices. For manual checks,
 repeat both Playground steps and the relevant presets with a dedicated test device and record the browser,
 OS, transport and redacted report. Avoid using personal credentials.
@@ -136,6 +171,7 @@ signature schemes.
 
 ## License
 
-[AGPL-3.0-only](LICENSE). The logo comes from the RS-Key landing page.
+[AGPL-3.0-only](LICENSE). The logo and the board model come from the RS-Key landing page.
+The board is drawn with [three.js](https://threejs.org/).
 [Geist](static/assets/fonts/geist-LICENSE.txt) and [Geist Mono](static/assets/fonts/geist-mono-LICENSE.txt)
 are distributed under the SIL Open Font License 1.1. The build includes notices for bundled libraries.

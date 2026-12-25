@@ -287,6 +287,8 @@ body {
 main {
   flex: 1;
   outline: none;
+  /* After a resize, the canvas of the board keeps its old size until the next frame. */
+  overflow-x: clip;
 }
 .wrap {
   width: min(88%, 1248px);
@@ -762,11 +764,27 @@ footer .links {
 }
 
 .pending {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: auto 20px max(20px, env(safe-area-inset-bottom));
   z-index: 3;
+  width: fit-content;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 4px 20px;
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+.pending .waiting {
+  gap: 28px;
+  padding: 8px 0;
+}
+.pending .waiting button {
+  flex: none;
+}
+.pending .waiting + * {
+  margin-bottom: 12px;
 }
 .playground {
   max-width: 1032px;
@@ -1285,5 +1303,312 @@ footer .links {
   }
   .operation .stack > .facts > div {
     grid-template-columns: 40% minmax(0, 1fr);
+  }
+}
+
+.workbench {
+  --rest: 260px;
+  --live: 460px;
+  --gap: clamp(28px, 3vw, 48px);
+  position: relative;
+  transition: padding 900ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.workbench > .playground {
+  max-width: 1032px;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.board-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  /* After a resize, the canvas keeps its old place until the next frame. */
+  overflow-x: clip;
+  pointer-events: none;
+}
+.workbench[data-board="none"] > .board-stage {
+  display: none;
+}
+.board-view {
+  position: sticky;
+  top: 0;
+  height: min(100vh, 780px, 100%);
+}
+.board-surface {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.board-surface.ready {
+  opacity: 1;
+}
+.board-surface > * {
+  position: absolute;
+  max-width: none;
+}
+.board-surface > canvas {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  /* The picture has the reflections of the dark glass. The screen adds its light to them. */
+  mix-blend-mode: screen;
+}
+.board-outline {
+  stroke: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: board-wait 1.8s ease-in-out infinite alternate;
+}
+.outline-board {
+  fill: var(--edge);
+}
+.outline-glass {
+  fill: var(--line);
+}
+.outline-screen {
+  fill: var(--paper);
+}
+@keyframes board-wait {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-outline {
+    animation: none;
+  }
+}
+.board-rest,
+.board-live {
+  position: absolute;
+}
+.board-rest {
+  right: 0;
+  top: 84px;
+  width: var(--rest);
+  height: calc(var(--rest) * 1.34);
+  border-radius: 12px;
+  pointer-events: auto;
+}
+.title.docked {
+  position: relative;
+  padding-right: 108px;
+}
+.title.docked > .board-surface {
+  z-index: 2;
+  pointer-events: none;
+}
+@media (max-width: 360px) {
+  .title.docked h1 {
+    font-size: 27px;
+  }
+}
+/* The same size as on a phone. It ends above the line of the title. */
+.board-dock {
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  width: 92px;
+  height: 123px;
+  border-radius: 10px;
+}
+.board-hint {
+  position: absolute;
+  top: calc(100% - 2px);
+  /* The tip of the arrow is at the lower edge of the board. */
+  left: 40%;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 132px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--muted);
+  opacity: 0;
+}
+.board-rest.settled .board-hint {
+  opacity: 1;
+  transition: opacity 300ms ease-out;
+}
+.board-rest:hover .board-hint {
+  color: var(--action);
+}
+.board-hint svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 14px;
+  stroke-width: 2;
+}
+.hint-short {
+  display: none;
+}
+.board-live {
+  right: 0;
+  top: 20px;
+  width: var(--live);
+  height: min(100% - 28px, var(--live) * 1.62);
+  outline: none;
+}
+.board-live > * {
+  position: absolute;
+  visibility: hidden;
+  opacity: 0;
+}
+.board-live.settled {
+  pointer-events: auto;
+}
+.board-live.settled > * {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 200ms ease-out;
+}
+.board-panel {
+  cursor: pointer;
+  touch-action: none;
+}
+.board-key {
+  width: 58px;
+  height: 44px;
+  margin: -22px 0 0 -14px;
+  padding-left: 24px;
+  text-align: left;
+  font: 500 11px / 1 var(--mono);
+  white-space: nowrap;
+  color: var(--muted);
+  touch-action: none;
+  user-select: none;
+}
+.board-key:hover {
+  color: var(--action);
+}
+.board-key:focus-visible {
+  outline-offset: -4px;
+}
+.board-caption {
+  inset: auto 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.board-caption p {
+  font-size: inherit;
+  color: inherit;
+}
+.board-caption button {
+  flex: none;
+}
+.board-status {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.board-status p {
+  flex: 1;
+}
+.board-status .mono {
+  margin-right: 8px;
+  color: var(--ink);
+}
+.board-caption .board-note {
+  margin-top: 4px;
+  font-size: 12px;
+  text-wrap: pretty;
+}
+@media (min-width: 801px) {
+  .workbench[data-board="rest"] {
+    padding-right: calc(var(--rest) + var(--gap));
+  }
+  .workbench[data-board="live"] {
+    padding-right: calc(var(--live) + var(--gap));
+  }
+  /* The bar stays below the forms, because the caption of the open board can be at the same height. */
+  .workbench[data-board="live"] > .pending {
+    --side: max(4%, (100% - 1248px) / 2);
+    left: var(--side);
+    right: calc(var(--side) + var(--live) + var(--gap));
+  }
+}
+@media (min-width: 801px) and (max-width: 1180px) {
+  .workbench {
+    --rest: 168px;
+    --live: 340px;
+    --gap: 28px;
+  }
+  .board-hint {
+    left: 26%;
+  }
+}
+@container (max-width: 620px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .split > :last-child {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 24px 0 0;
+    margin: 0;
+  }
+}
+@media (max-width: 800px) {
+  .workbench {
+    --rest: 92px;
+    /* The first form stays on the same screen as the open board. */
+    --stage: clamp(340px, 46svh, 480px);
+  }
+  .board-view {
+    position: relative;
+    height: calc(var(--stage) + 28px);
+    max-height: 100%;
+  }
+  .board-rest {
+    top: 16px;
+  }
+  .board-hint {
+    top: auto;
+    right: calc(100% + 4px);
+    bottom: 8px;
+    left: auto;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+  }
+  .board-hint svg {
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    transform: rotate(80deg);
+  }
+  .board-live {
+    inset: 12px 0 auto;
+    width: auto;
+    height: var(--stage);
+  }
+  .workbench[data-board="live"] {
+    padding-top: calc(var(--stage) + 4px);
+  }
+  .workbench[data-board="rest"] .title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding-right: 104px;
+  }
+}
+@media (max-width: 520px) {
+  .hint-long {
+    display: none;
+  }
+  .hint-short {
+    display: inline;
+  }
+}
+@media (max-width: 349px) {
+  .board-hint {
+    display: none;
   }
 }
