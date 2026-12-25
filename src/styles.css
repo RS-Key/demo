@@ -147,7 +147,8 @@ svg {
 
 .masthead {
   position: relative;
-  z-index: 2;
+  /* The open menu covers the board. */
+  z-index: 3;
   border-bottom: 1px solid var(--line);
 }
 .bar,
