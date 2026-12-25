@@ -53,15 +53,23 @@ test('a browser without WebAuthn is as before after closing', () => {
   assert.equal('PublicKeyCredential' in globalThis, false)
 })
 
-test('a stopped request is cancelled on the key', async () => {
+test('a stopped request is cancelled on the key', async (t) => {
   const cancelled: number[] = []
-  const unhook = hook({ call: never, cancel: (id) => cancelled.push(id) }, never)
   const stop = new AbortController()
+  const unhook = hook(
+    {
+      call() {
+        queueMicrotask(() => stop.abort(new DOMException('Stopped', 'AbortError')))
+        return never()
+      },
+      cancel: (id) => cancelled.push(id),
+    },
+    never,
+  )
+  t.after(unhook)
   const request = native.get({ publicKey, signal: stop.signal })
-  setTimeout(() => stop.abort(new DOMException('Stopped', 'AbortError')), 5)
   await assert.rejects(request, { name: 'AbortError' })
   assert.deepEqual(cancelled, [1])
-  unhook()
 })
 
 test('the visitor selects one of several accounts', async () => {
