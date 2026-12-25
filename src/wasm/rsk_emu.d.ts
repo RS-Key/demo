@@ -41,18 +41,27 @@ export class Call {
     verification: Verification,
   ): Call
   static get(hash: Bytes, rpId: string, verification: Verification): Call
+  cred_blob(cred: Bytes): void
+  prf(salts: Bytes, iv: Bytes): void
+  large_blob(op: string, compressed: Bytes, size: number, nonce: Bytes): void
   list(credential: Bytes): void
 }
 export interface Outcome {
+  free(): void
+  supported(): boolean
+  written(index: number): boolean | undefined
+  original_size(index: number): number | undefined
+  blob(index: number): Bytes | undefined
+  prf(encrypted: Bytes, output: Bytes): void
   readonly verdict: Verdict
   readonly status: number
   readonly message: string
   readonly count: number
   attestation_object(attested: boolean): Bytes
   created(): { id: Bytes; auth_data: Bytes; algorithm: number; public_key?: Bytes }
-  assertion(index: number):
-    | { credential: Bytes; auth_data: Bytes; signature: Bytes; user?: Bytes; user_name: string }
-    | undefined
+  assertion(
+    index: number,
+  ): { credential: Bytes; auth_data: Bytes; signature: Bytes; user?: Bytes; user_name: string } | undefined
 }
 export class Board {
   constructor(rom: Bytes, image: Bytes, seed: Bytes, serial: Bytes, flash?: Bytes, fuses?: Uint32Array)
@@ -66,6 +75,7 @@ export class Board {
   frame(): Bytes | undefined
   start(call: Call, scalar: Bytes): void
   cancel(): void
+  packet(): (import('../trace.ts').Packet & { free(): void }) | undefined
   outcome(): Outcome | undefined
   take_dirty(): Uint32Array
   sector(index: number): Bytes

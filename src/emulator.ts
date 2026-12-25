@@ -3,6 +3,7 @@
 
 import { type Device, type Firmware, type Status, emulator, firmwareName } from './device.ts'
 import type { News, Order } from './emulator.worker.ts'
+import type { Trace } from './trace.ts'
 import { hook, type Result } from './hooks.ts'
 import { DATABASE } from './keystore.ts'
 import { button, el } from './ui.ts'
@@ -53,6 +54,7 @@ export function emulate(
   let drawn = false
   let blank = 0
   let closed = () => {}
+  const observers = new Map<number, Trace>()
   const answers = new Map<number, (result: Result) => void>()
   const orders: Order[] = [{ type: 'start', firmware }]
   const send = (order: Order) => {
@@ -63,12 +65,14 @@ export function emulate(
   const tell = (status: Omit<Status, 'version'>) => events.status({ ...status, version })
   const unhook = hook(
     {
-      call: (call) =>
+      call: (call, trace) =>
         new Promise((resolve) => {
+          if (trace) observers.set(call.id, trace)
           answers.set(call.id, resolve)
           send({ type: 'call', call })
         }),
       cancel(id) {
+        observers.delete(id)
         answers.delete(id)
         send({ type: 'cancel', id })
       },
@@ -88,6 +92,7 @@ export function emulate(
     document.removeEventListener('visibilitychange', flush)
     if (running === self) running = undefined
     for (const answer of answers.values()) answer({ lost: why })
+    observers.clear()
     answers.clear()
     return true
   }
@@ -120,7 +125,10 @@ export function emulate(
       const pixels = new Uint8ClampedArray(data.pixels)
       drawn ||= new Uint32Array(data.pixels).some((pixel) => pixel !== 0xff000000)
       if (drawn) events.frame(pixels)
+    } else if (data.type === 'packet') {
+      observers.get(data.id)?.(data.packet)
     } else if (data.type === 'outcome') {
+      observers.delete(data.id)
       answers.get(data.id)?.(data.outcome)
       answers.delete(data.id)
     } else if (data.type === 'unsaved') {

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+import { restore } from './scenario.ts'
+import { packetName } from './trace.ts'
 import { emulator } from './device.ts'
 import { editor, host } from './editor.ts'
 import { summary } from './inspector.ts'
+import { packetView } from './inspector-data.ts'
 import { closePicker } from './picker.ts'
 import type { RequestInfo } from './request.ts'
 import { type Operation, busy, cancel, ceremony } from './session.ts'
@@ -18,7 +21,7 @@ export async function savedKeys() {
 export function playground(
   initial: Saved[],
   record: (op: Operation | null) => void,
-  inspect: (op: Operation) => void,
+  inspect: (op: Operation, learn?: boolean) => void,
 ) {
   let records = initial
   const container = el('section', 'tool playground')
@@ -119,6 +122,7 @@ export function playground(
   function display(op: Operation) {
     const tools = actions(
       button('Open inspector', () => inspect(op), 'minor', 'braces'),
+      button('Learn', () => inspect(op, true), 'minor', 'book'),
       button('Start over', restart, 'minor', 'restart'),
     )
     result.replaceChildren(summary(op, tools))
@@ -154,7 +158,18 @@ export function playground(
     controls.disabled = library.disabled = toggle.disabled = true
     let op: Operation
     try {
-      op = await ceremony(req)
+      const live = el('small', 'mono')
+      const exchange = details('Live CTAP Inspector')
+      const formats = new Map<string, string>()
+      let count = 0
+      op = await ceremony(req, (p) => {
+        if (!live.isConnected) {
+          wait.firstElementChild?.append(live)
+          bar.append(exchange)
+        }
+        exchange.lastElementChild?.append(packetView(p, count++, formats))
+        live.textContent = 'CTAP · ' + packetName(p)
+      })
       record(op)
       try {
         records = await savedKeys()
@@ -173,7 +188,16 @@ export function playground(
     return !op.error && !!op.report?.record
   }
   function reveal(section: string) {
-    if (section === 'credentials') {
+    if (section.startsWith('settings-')) {
+      try {
+        const req = restore(section, host)
+        expand(true)
+        editors[req.kind].load(req)
+        notice('Shared settings loaded. Review the examples before submitting.')
+      } catch {
+        notice('Invalid settings link. Nothing was loaded.')
+      }
+    } else if (section === 'credentials') {
       credentials.open = true
       credentials.scrollIntoView({ block: 'start' })
     } else if (section === 'registration' || section === 'authentication') {

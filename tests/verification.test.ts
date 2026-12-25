@@ -20,6 +20,7 @@ function cbor(x: unknown): Bytes {
   if (typeof x === 'string') return join(header(3, utf(x).length), utf(x))
   if (typeof x === 'number') return x >= 0 ? header(0, x) : header(1, -1 - x)
   if (x instanceof Uint8Array) return join(header(2, x.length), new Uint8Array(x))
+  if (Array.isArray(x)) return join(header(4, x.length), ...x.map(cbor))
   if (x instanceof Map) return join(header(5, x.size), ...[...x].flat().map(cbor))
   throw Error('Unsupported test item')
 }
@@ -305,4 +306,115 @@ test('Ed25519 and both COSE labels use the same signature bytes', async () => {
     assert(await verifySignature(cose, id, sig, raw(1)))
     assert(!(await verifySignature(cose, id, sig, raw(2))))
   }
+})
+
+test('FIDO U2F, Apple binding and an independent X.509 anchor', async () => {
+  const { checkAnchor, checkPath } = await import('../src/certificates.ts')
+  const {
+    X509CertificateGenerator: gen,
+    BasicConstraintsExtension,
+    Extension,
+  } = await import('@peculiar/x509')
+  const signingAlgorithm = { name: 'ECDSA', hash: 'SHA-256' }
+  const ca = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
+    'sign',
+    'verify',
+  ])
+  const issuer = 'CN=Test CA'
+  const root = await gen.createSelfSigned({
+    name: issuer,
+    keys: ca,
+    signingAlgorithm,
+    extensions: [new BasicConstraintsExtension(true, 0, true)],
+  })
+  const data = join(rpHash, raw(69, 0, 0, 0, 0), new Uint8Array(16), raw(0, id.length), id, cbor(key))
+  const clientDataJSON = utf(
+    JSON.stringify({ type: 'webauthn.create', challenge: create.challenge, origin }),
+  )
+  const digest = await sha256(clientDataJSON)
+  const nonce = join(raw(0x30, 36, 0xa1, 34, 4, 32), await sha256(join(data, digest)))
+  const issue = (publicKey = pair.publicKey, signingKey = ca.privateKey, ext = nonce) =>
+    gen.create({
+      subject: 'CN=Test leaf',
+      issuer,
+      publicKey,
+      signingKey,
+      signingAlgorithm,
+      extensions: [
+        new BasicConstraintsExtension(false, undefined, true),
+        new Extension('1.2.840.113635.100.8.2', false, ext),
+      ],
+    })
+  const leaf = await issue()
+  const pem = root.toString('pem')
+  const cert = new Uint8Array(leaf.rawData)
+  assert.ok(await checkAnchor([cert], pem))
+  await assert.rejects(
+    checkAnchor([cert], (await issue()).toString('pem')),
+    /issuer mismatch|Repeated certificate|CA constraint/,
+  )
+  await assert.rejects(checkPath([leaf, root], new Date(0)), /validity period/)
+  const bad = await issue(pair.publicKey, pair.privateKey)
+  await assert.rejects(checkPath([bad, root]), /Invalid certificate signature/)
+  const message = join(raw(0), rpHash, digest, id, raw(4), bytes(jwk.x), bytes(jwk.y))
+  const sig = der(new Uint8Array(await crypto.subtle.sign(signingAlgorithm, pair.privateKey, message)))
+  const checkFormat = (fmt: string, der: Bytes) => {
+    const statement = new Map<string, unknown>([['x5c', [der]]])
+    if (fmt === 'fido-u2f') statement.set('sig', sig)
+    const attestationObject = cbor(
+      new Map<string, unknown>([
+        ['fmt', fmt],
+        ['authData', data],
+        ['attStmt', statement],
+      ]),
+    )
+    return verify(create, { ...base, attestationObject, clientDataJSON }, origin, [])
+  }
+  const u2f = await checkFormat('fido-u2f', cert)
+  assert.equal(u2f.result, 'Registered', json(u2f.checks))
+  assert.equal(u2f.checks.find((c) => c.name === 'Attestation trust')?.status, 'Not evaluated')
+  sig[sig.length - 1] ^= 1
+  const broken = await checkFormat('fido-u2f', cert)
+  assert.equal(broken.record, undefined)
+  assert.equal(
+    broken.checks.find((c) => c.name === 'Attestation signature')?.detail,
+    'Invalid U2F signature',
+  )
+  const apple = await checkFormat('apple', cert)
+  assert.equal(
+    apple.checks.find((c) => c.name === 'Apple nonce and public key')?.status,
+    'Passed',
+    json(apple.checks),
+  )
+  assert.equal(apple.result, 'Unsupported')
+  assert.equal(apple.record, undefined)
+  const other = await checkFormat('apple', new Uint8Array((await issue(ca.publicKey)).rawData))
+  assert.equal(
+    other.checks.find((c) => c.name === 'Attestation signature')?.detail,
+    'Apple credential key mismatch',
+  )
+  nonce[nonce.length - 1] ^= 1
+  const wrong = await checkFormat('apple', new Uint8Array((await issue()).rawData))
+  assert.equal(wrong.checks.find((c) => c.name === 'Attestation signature')?.detail, 'Invalid Apple nonce')
+})
+
+test('importing an assertion ignores claimed verification, account binding and extension secrets', async () => {
+  const { decodeResponse } = await import('../src/response.ts')
+  const { rawResponse } = await import('../src/session.ts')
+  const fake = random()
+  const data = rawResponse(await assertion())
+  const response = { ...data, clientExtensionResults: { prf: { results: { first: fake } }, other: fake } }
+  const op = await decodeResponse(
+    json({ response, result: 'Verified', checks: [{ name: fake }], request: { user: fake } }),
+  )
+  assert.equal(op.report?.result, 'Decoded')
+  assert.equal(op.report?.record, undefined)
+  assert.equal(op.secret, undefined)
+  assert.equal(json(op).includes(fake), false)
+  assert.deepEqual(diagnosticReport({}, [op]).operations, [])
+  await assert.rejects(decodeResponse(json({ ...data, id: random() })), /IDs do not match/)
+  await assert.rejects(
+    decodeResponse(json({ ...data, response: { ...data.response, authenticatorData: 'AQ' } })),
+    /authenticatorData/,
+  )
 })

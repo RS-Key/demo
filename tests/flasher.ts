@@ -9,12 +9,12 @@ const image = Buffer.alloc(512)
 for (const [i, word] of [0x0a324655, 0x9e5d5157, 0x2000, 0x10000000, 256, 0, 1, 0xe48bff59].entries())
   image.writeUInt32LE(word, i * 4)
 image.writeUInt32LE(0x0ab16f30, 508)
-const file = { size: image.length, sha256: createHash('sha256').update(image).digest('hex') }
 
 export const BOOTLOADER = 'The board is in its bootloader. Press RESET.'
 
 /** Answers in place of the flasher API. The result lists the paths that the page asked for. */
-export async function flasher(page: Page) {
+export async function flasher(page: Page, firmware = image) {
+  const file = { size: firmware.length, sha256: createHash('sha256').update(firmware).digest('hex') }
   const seen: string[] = []
   const state = { down: false }
   await page.context().route(/^https:/, (route) => {
@@ -34,7 +34,7 @@ export async function flasher(page: Page) {
     if (pathname === '/api/previews/49474697139%3A1')
       return route.fulfill({ headers, json: { assets: [{ id: 9, variant: 'display', ...file }] } })
     if (/^\/api\/(assets\/[01]|preview-assets\/9)$/.test(pathname))
-      return route.fulfill({ headers, body: image })
+      return route.fulfill({ headers, body: firmware })
     return route.fulfill({ headers, status: 404 })
   })
   return { seen, state }

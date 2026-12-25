@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+import { inputs, outputs, type InputsForKey, type Outputs } from './emulated-extensions.ts'
+import { traces, type Trace } from './trace.ts'
 import { type Bytes, b64, check, utf } from './bytes.ts'
 
 /** One CTAP request, as the worker takes it. */
@@ -10,6 +12,7 @@ export interface Request {
   rpId: string
   credentials: Bytes[]
   verification: 'Required' | 'Preferred' | 'Discouraged'
+  ext?: InputsForKey
   attested: boolean
   create?: {
     rpName: string
@@ -20,6 +23,7 @@ export interface Request {
 }
 export interface Assertion {
   id: Bytes
+  ext?: Outputs
   authData: Bytes
   signature: Bytes
   user?: Bytes
@@ -27,6 +31,7 @@ export interface Assertion {
 }
 export interface Created {
   id: Bytes
+  ext?: Outputs
   authData: Bytes
   algorithm: number
   publicKey?: Bytes
@@ -41,7 +46,7 @@ export interface Result {
   lost?: string
 }
 export interface Key {
-  call(call: Request): Promise<Result>
+  call(call: Request, trace?: Trace): Promise<Result>
   cancel(id: number): void
 }
 
@@ -134,7 +139,7 @@ function registered(client: Bytes, c: Created, extensions: object) {
   }
   return credential(c.id, response, json, extensions)
 }
-function signed(client: Bytes, a: Assertion) {
+function signed(client: Bytes, a: Assertion, ext: object) {
   const response = shaped('AuthenticatorAssertionResponse', {
     clientDataJSON: client.buffer,
     authenticatorData: a.authData.buffer,
@@ -147,7 +152,7 @@ function signed(client: Bytes, a: Assertion) {
     signature: b64(a.signature),
     userHandle: a.user && b64(a.user),
   }
-  return credential(a.id, response, json, {})
+  return credential(a.id, response, json, ext)
 }
 
 /** Saves the own properties of an object. The result puts them back. */
@@ -161,7 +166,7 @@ function remember(target: object, names: string[]) {
 }
 /**
  * Sends the WebAuthn calls of this page to the key. The result gives them back to the browser.
- * The caller sets the time limit with its signal. Of the extensions, only credProps gets an answer.
+ * The caller sets the time limit with its signal. The worker sends CTAP events only to this request's observer.
  */
 export function hook(
   key: Key,
@@ -182,7 +187,7 @@ export function hook(
       signal?.addEventListener('abort', stop, { once: true })
     })
     try {
-      return await Promise.race([key.call({ id, ...call }), stopped])
+      return await Promise.race([key.call({ id, ...call }, signal && traces.get(signal)), stopped])
     } finally {
       signal?.removeEventListener('abort', stop)
     }
@@ -204,6 +209,7 @@ export function hook(
     const client = await clientData('webauthn.create', o.challenge)
     const call = {
       hash: client.hash,
+      ext: await inputs(o.extensions),
       rpId: rpIdFor(o.rp.id, location.hostname),
       credentials: listed(o.excludeCredentials),
       verification: verification(asked.userVerification),
@@ -217,11 +223,10 @@ export function hook(
     } as const
     const result = await run(call, options.signal ?? undefined)
     if (!result.created) throw refusal(result)
-    return registered(
-      client.data,
-      result.created,
-      o.extensions?.credProps ? { credProps: { rk: discoverable } } : {},
-    )
+    return registered(client.data, result.created, {
+      ...(o.extensions?.credProps ? { credProps: { rk: discoverable } } : {}),
+      ...(await outputs(o.extensions, result.created.authData, result.created.ext, true)),
+    })
   }
   async function get(options: CredentialRequestOptions = {}) {
     const o = options.publicKey
@@ -233,6 +238,7 @@ export function hook(
     const signal = options.signal ?? undefined
     const call = {
       hash: client.hash,
+      ext: await inputs(o.extensions),
       rpId: rpIdFor(o.rpId, location.hostname),
       credentials: listed(o.allowCredentials),
       verification: verification(o.userVerification),
@@ -251,7 +257,12 @@ export function hook(
         : 0
     signal?.throwIfAborted()
     if (pick === null) throw new DOMException('No account was chosen.', 'NotAllowedError')
-    return signed(client.data, assertions[pick])
+    const selected = assertions[pick]
+    return signed(
+      client.data,
+      selected,
+      await outputs(o.extensions, selected.authData, selected.ext, false),
+    )
   }
 
   const restore = [remember(native, ['create', 'get']), remember(globalThis, ['PublicKeyCredential'])]

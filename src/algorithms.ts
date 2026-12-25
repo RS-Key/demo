@@ -4,6 +4,9 @@
 import { type Bytes, b64, check, join } from './bytes.ts'
 import { binary, type Fields } from './protocol.ts'
 
+import { checkComposite, probeComposite, suites, verifyComposite } from './composite.ts'
+
+const sizes = { 44: 1312, 65: 1952, 87: 2592 }
 type Family = 'EC' | 'OKP' | 'RSA' | 'PSS' | 'AKP'
 export type Algorithm = {
   id: number
@@ -13,6 +16,7 @@ export type Algorithm = {
   curve?: string
   crv?: number
   hash: string
+  suite?: (typeof suites)[number]
 }
 function alg(
   id: number,
@@ -41,9 +45,13 @@ export const algorithms = [
     alg(-37 - i, 'PS' + bits, 'PSS', bits / 8, undefined, undefined, bits),
   ]),
   alg(-47, 'ES256K', 'EC', 32, 'secp256k1', 8),
-  alg(-48, 'ML-DSA-44', 'AKP', 1312),
-  alg(-49, 'ML-DSA-65', 'AKP', 1952),
-  alg(-50, 'ML-DSA-87', 'AKP', 2592),
+  alg(-48, 'ML-DSA-44', 'AKP', sizes[44]),
+  alg(-49, 'ML-DSA-65', 'AKP', sizes[65]),
+  alg(-50, 'ML-DSA-87', 'AKP', sizes[87]),
+  ...suites.map((suite) => ({
+    ...alg(suite.id, suite.name, 'AKP', sizes[suite.level] + suite.point),
+    suite,
+  })),
 ]
 export const algorithm = (id: number) => algorithms.find((a) => a.id === id)
 export const label = (id: number) => (algorithm(id)?.name ?? 'Unknown') + ' (' + id + ')'
@@ -106,6 +114,10 @@ function point(a: Algorithm, key: Fields) {
 }
 export async function importKey(key: Fields) {
   const a = validateKey(key)
+  if (a.suite) {
+    await checkComposite(a.suite, binary(key.get(-1), 'Composite key'))
+    return
+  }
   if (a.family === 'AKP') return
   const part = (n: number) => b64(binary(key.get(n), 'public key field'))
   const jwk = a.curve
@@ -151,19 +163,6 @@ export function ecdsaBytes(sig: Bytes, width: number, encoding: 'der' | 'raw' = 
   check(p === sig.length, 'Trailing DER data')
   return out
 }
-export async function certificate(der: Bytes) {
-  await import('reflect-metadata')
-  const { X509Certificate } = await import('@peculiar/x509')
-  const cert = new X509Certificate(der)
-  return {
-    subject: cert.subject,
-    issuer: cert.issuer,
-    serial: cert.serialNumber,
-    validFrom: cert.notBefore.toISOString(),
-    validUntil: cert.notAfter.toISOString(),
-    spki: new Uint8Array(cert.publicKey.rawData),
-  }
-}
 async function pq(a: Algorithm) {
   const { ml_dsa44, ml_dsa65, ml_dsa87 } = await import('@noble/post-quantum/ml-dsa.js')
   return a.id === -48 ? ml_dsa44 : a.id === -49 ? ml_dsa65 : ml_dsa87
@@ -178,6 +177,7 @@ export async function verifySignature(key: Fields | Bytes, id: number, sig: Byte
   if (a.family === 'AKP') {
     if (!(key instanceof Map))
       throw new Unsupported('ML-DSA attestation certificate verification is unavailable')
+    if (a.suite) return verifyComposite(a.suite, binary(key.get(-1), 'Composite key'), sig, message)
     return (await pq(a)).verify(sig, message, binary(key.get(-1), 'ML-DSA public key'))
   }
   const opts = params(a)
@@ -205,6 +205,7 @@ export async function verifySignature(key: Fields | Bytes, id: number, sig: Byte
 }
 export async function probe(a: Algorithm) {
   const msg = new Uint8Array([1, 2, 3])
+  if (a.suite) return probeComposite(a.suite, msg)
   if (a.family === 'AKP') {
     const dsa = await pq(a)
     const keys = dsa.keygen()

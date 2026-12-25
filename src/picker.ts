@@ -12,10 +12,10 @@ export function closePicker() {
 }
 
 // Keep the trigger and popup as siblings. An option click must never activate the trigger.
-export function picker(name: string, choices: Choice[], current: string) {
+export function picker(name: string, choices: Choice[], current: string, help?: HTMLElement) {
   const trigger = button('', () => (list.hidden ? open() : close()), 'picker-trigger')
   const list = el('div', 'picker-options')
-  const node = el('div', 'field picker', el('span', '', name), trigger, list)
+  const node = el('div', 'field picker', el('span', '', name, help), trigger, list)
   list.id = 'choices-' + ++sequence
   list.hidden = true
   list.setAttribute('role', 'listbox')

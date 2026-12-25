@@ -99,13 +99,16 @@ export function copy(value: () => string, name = 'Copy') {
   return b
 }
 export function save(name: string, body: unknown) {
+  download('rskey-' + name + '.json', json(body), 'application/json')
+}
+export function download(filename: string, body: string, type: string) {
   const a = el('a')
-  a.download = 'rskey-' + name + '.json'
-  a.href = URL.createObjectURL(new Blob([json(body)], { type: 'application/json' }))
+  a.download = filename
+  a.href = URL.createObjectURL(new Blob([body], { type }))
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
-export function facts(values: Dict, canCopy = false) {
+export function facts(values: Dict, canCopy = false, hints: Record<string, HTMLElement> = {}) {
   const dl = el('dl', 'facts')
   for (const [k, v] of Object.entries(values)) {
     const str =
@@ -118,7 +121,14 @@ export function facts(values: Dict, canCopy = false) {
           : typeof v === 'object'
             ? json(v)
             : String(v)
-    dl.append(el('div', '', el('dt', '', k), el('dd', '', el('span', '', str), canCopy && copy(() => str))))
+    dl.append(
+      el(
+        'div',
+        '',
+        el('dt', '', k, Object.hasOwn(hints, k) && hints[k]),
+        el('dd', '', el('span', '', str), canCopy && copy(() => str)),
+      ),
+    )
   }
   return dl
 }
@@ -132,5 +142,28 @@ export function recordView(value: unknown) {
 export function errorBox(message: string) {
   const box = el('p', 'error', message)
   box.setAttribute('role', 'alert')
+  return box
+}
+
+export function external(name: string, href: string) {
+  const a = link(name, href, 'minor')
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  a.append(icon('out'))
+  return a
+}
+
+export function dialog(title: string, ...content: Child[]) {
+  const box = el('dialog', 'sheet')
+  const close = button('', () => box.close(), 'dismiss', 'close')
+  close.setAttribute('aria-label', 'Close')
+  box.setAttribute('aria-label', title)
+  box.append(el('div', 'stack', el('div', 'sheet-header', el('h2', '', title), close), ...content))
+  box.onclose = () => box.remove()
+  box.onclick = (event) => {
+    if (event.target === box) box.close()
+  }
+  document.querySelector('main')?.append(box)
+  box.showModal()
   return box
 }

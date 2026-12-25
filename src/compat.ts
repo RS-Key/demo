@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+import { signals } from './signals.ts'
+import { origins } from './origins.ts'
+import { explorer } from './explorer.ts'
 import type { Dict } from './bytes.ts'
 import { algorithms, probe } from './algorithms.ts'
 import { type Operation, diagnosticReport } from './session.ts'
@@ -60,6 +63,9 @@ export async function compatibility(parent: HTMLElement, operations: Operation[]
   )
   download.disabled = true
   box.append(
+    explorer(),
+    origins(),
+    signals(operations),
     actions(download),
     note(
       'Includes browser information and session outcomes. Omits user and credential IDs, raw requests, signatures, error messages and PRF results.',

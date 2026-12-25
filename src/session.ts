@@ -2,6 +2,7 @@
 // Copyright (C) 2026 RS-Key contributors
 
 import { type Dict, object } from './bytes.ts'
+import { traces, type Packet, type Trace } from './trace.ts'
 import { emulator } from './device.ts'
 import type { RequestInfo } from './request.ts'
 import { all, insert, reserve, update } from './storage.ts'
@@ -12,15 +13,22 @@ export interface Problem {
   message: string
   explanation: string
 }
-export interface Operation {
+export type Operation = (
+  | { imported?: false; req: RequestInfo }
+  | {
+      imported: true
+      req: Pick<RequestInfo, 'kind' | 'raw' | 'offered'> & { rp?: never; uv?: never; mediation?: never }
+    }
+) & {
   time: string
-  req: RequestInfo
   res?: ResponseData
   report?: Report
   error?: Problem
   secret?: unknown
   /** The firmware of the emulated key that got the request. */
   emulator?: string
+  packets?: Packet[]
+  truncated?: boolean
 }
 export function explain(err: unknown): Problem {
   const e = err instanceof Error || err instanceof DOMException ? err : new Error(String(err))
@@ -52,7 +60,7 @@ export const busy = () => !!active
 export function cancel() {
   active?.abort(new DOMException('Cancelled in the playground.', 'AbortError'))
 }
-export async function ceremony(req: RequestInfo): Promise<Operation> {
+export async function ceremony(req: RequestInfo, live?: Trace): Promise<Operation> {
   if (active) throw Error('An operation is already running.')
   const controller = new AbortController()
   active = controller
@@ -73,6 +81,18 @@ export async function ceremony(req: RequestInfo): Promise<Operation> {
     )
     await Promise.race([reserve(req.challenge), stopped])
     signal.throwIfAborted()
+    if (emulated) {
+      const packets: Packet[] = []
+      op.packets = packets
+      traces.set(signal, (p) => {
+        if (packets.length >= 128) {
+          op.truncated = true
+          return
+        }
+        packets.push(p)
+        live?.(p)
+      })
+    }
     const call =
       req.kind === 'create'
         ? navigator.credentials.create({
@@ -104,6 +124,7 @@ export async function ceremony(req: RequestInfo): Promise<Operation> {
     op.error = explain(signal.aborted ? signal.reason : e)
   } finally {
     // The version is known only after the download.
+    traces.delete(signal)
     if (emulated) op.emulator = emulator.version
     clearTimeout(timer)
     active = undefined
@@ -125,21 +146,23 @@ export function diagnosticReport(env: Dict, operations: Operation[]) {
   return {
     format: 'rskey-diagnostics-v1',
     environment: env,
-    operations: operations.map(({ req, res, report, error, emulator }) => ({
-      kind: req.kind,
-      mediation: req.mediation,
-      algorithmsRequested: req.offered,
-      verification: req.uv,
-      extensionInputs: Object.keys(req.raw.extensions ?? {}),
-      extensionOutputs: Object.keys(res?.extensions ?? {}),
-      emulator,
-      attachment: res?.attachment,
-      returnedAlgorithm: report?.algorithm,
-      flags: report?.auth?.flags,
-      format: report?.att?.fmt,
-      result: error ? 'Error' : report?.result,
-      error: error?.name,
-      checks: report?.checks.map(({ name, status }) => ({ name, status })),
-    })),
+    operations: operations
+      .filter((op) => !op.imported)
+      .map(({ req, res, report, error, emulator }) => ({
+        kind: req.kind,
+        mediation: req.mediation,
+        algorithmsRequested: req.offered,
+        verification: req.uv,
+        extensionInputs: Object.keys(req.raw.extensions ?? {}),
+        extensionOutputs: Object.keys(res?.extensions ?? {}),
+        emulator,
+        attachment: res?.attachment,
+        returnedAlgorithm: report?.algorithm,
+        flags: report?.auth?.flags,
+        format: report?.att?.fmt,
+        result: error ? 'Error' : report?.result,
+        error: error?.name,
+        checks: report?.checks.map(({ name, status }) => ({ name, status })),
+      })),
   }
 }

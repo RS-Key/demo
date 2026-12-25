@@ -88,6 +88,13 @@ export class Board {
         const ret = wasm.board_outcome(this.__wbg_ptr);
         return ret === 0 ? undefined : Outcome.__wrap(ret);
     }
+    /**
+     * @returns {Packet | undefined}
+     */
+    packet() {
+        const ret = wasm.board_packet(this.__wbg_ptr);
+        return ret === 0 ? undefined : Packet.__wrap(ret);
+    }
     power_cycle() {
         wasm.board_power_cycle(this.__wbg_ptr);
     }
@@ -226,6 +233,14 @@ export class Call {
         return Call.__wrap(ret[0]);
     }
     /**
+     * @param {Uint8Array} data
+     */
+    cred_blob(data) {
+        const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.call_cred_blob(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * @param {Uint8Array} hash
      * @param {string} rp_id
      * @param {Verification} verification
@@ -243,6 +258,24 @@ export class Call {
         return Call.__wrap(ret[0]);
     }
     /**
+     * @param {string} op
+     * @param {Uint8Array} data
+     * @param {number} size
+     * @param {Uint8Array} nonce
+     */
+    large_blob(op, data, size, nonce) {
+        const ptr0 = passStringToWasm0(op, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray8ToWasm0(nonce, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ret = wasm.call_large_blob(this.__wbg_ptr, ptr0, len0, ptr1, len1, size, ptr2, len2);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * One more excludeCredentials or allowCredentials entry.
      * @param {Uint8Array} credential
      */
@@ -250,6 +283,20 @@ export class Call {
         const ptr0 = passArray8ToWasm0(credential, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.call_list(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Uint8Array} salts
+     * @param {Uint8Array} iv
+     */
+    prf(salts, iv) {
+        const ptr0 = passArray8ToWasm0(salts, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(iv, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.call_prf(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
 }
 if (Symbol.dispose) Call.prototype[Symbol.dispose] = Call.prototype.free;
@@ -350,6 +397,19 @@ export class Outcome {
         return v1;
     }
     /**
+     * @param {number} index
+     * @returns {Uint8Array | undefined}
+     */
+    blob(index) {
+        const ret = wasm.outcome_blob(this.__wbg_ptr, index);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v1;
+    }
+    /**
      * @returns {number}
      */
     get count() {
@@ -382,11 +442,40 @@ export class Outcome {
         }
     }
     /**
+     * @param {number} index
+     * @returns {number | undefined}
+     */
+    original_size(index) {
+        const ret = wasm.outcome_original_size(this.__wbg_ptr, index);
+        return ret === Number.MAX_SAFE_INTEGER ? undefined : ret;
+    }
+    /**
+     * @param {Uint8Array} encrypted
+     * @param {Uint8Array} output
+     */
+    prf(encrypted, output) {
+        const ptr0 = passArray8ToWasm0(encrypted, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        var ptr1 = passArray8ToWasm0(output, wasm.__wbindgen_malloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ret = wasm.outcome_prf(this.__wbg_ptr, ptr0, len0, ptr1, len1, output);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * @returns {number}
      */
     get status() {
         const ret = wasm.outcome_status(this.__wbg_ptr);
         return ret;
+    }
+    /**
+     * @returns {boolean}
+     */
+    supported() {
+        const ret = wasm.outcome_supported(this.__wbg_ptr);
+        return ret !== 0;
     }
     /**
      * @returns {Verdict}
@@ -395,8 +484,108 @@ export class Outcome {
         const ret = wasm.outcome_verdict(this.__wbg_ptr);
         return ret;
     }
+    /**
+     * @param {number} index
+     * @returns {boolean | undefined}
+     */
+    written(index) {
+        const ret = wasm.outcome_written(this.__wbg_ptr, index);
+        return ret === 0xFFFFFF ? undefined : ret !== 0;
+    }
 }
 if (Symbol.dispose) Outcome.prototype[Symbol.dispose] = Outcome.prototype.free;
+
+export class Packet {
+    static __wrap(ptr) {
+        const obj = Object.create(Packet.prototype);
+        obj.__wbg_ptr = ptr;
+        PacketFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PacketFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_packet_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    get at() {
+        const ret = wasm.__wbg_get_packet_at(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {Uint8Array | undefined}
+     */
+    get bytes() {
+        const ret = wasm.__wbg_get_packet_bytes(this.__wbg_ptr);
+        let v1;
+        if (ret[0] !== 0) {
+            v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+            wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        }
+        return v1;
+    }
+    /**
+     * @returns {number}
+     */
+    get command() {
+        const ret = wasm.__wbg_get_packet_command(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    get length() {
+        const ret = wasm.__wbg_get_packet_length(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number | undefined}
+     */
+    get status() {
+        const ret = wasm.__wbg_get_packet_status(this.__wbg_ptr);
+        return ret === 0xFFFFFF ? undefined : ret;
+    }
+    /**
+     * @param {number} arg0
+     */
+    set at(arg0) {
+        wasm.__wbg_set_packet_at(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {Uint8Array | null} [arg0]
+     */
+    set bytes(arg0) {
+        var ptr0 = isLikeNone(arg0) ? 0 : passArray8ToWasm0(arg0, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_packet_bytes(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set command(arg0) {
+        wasm.__wbg_set_packet_command(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set length(arg0) {
+        wasm.__wbg_set_packet_length(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number | null} [arg0]
+     */
+    set status(arg0) {
+        wasm.__wbg_set_packet_status(this.__wbg_ptr, isLikeNone(arg0) ? 0xFFFFFF : arg0);
+    }
+}
+if (Symbol.dispose) Packet.prototype[Symbol.dispose] = Packet.prototype.free;
 
 export class Signed {
     static __wrap(ptr) {
@@ -611,6 +800,9 @@ export function sector_size() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_copy_to_typed_array_88899a52af046901: function(arg0, arg1, arg2) {
+            new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
+        },
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
@@ -647,6 +839,9 @@ const NewCredentialFinalization = (typeof FinalizationRegistry === 'undefined')
 const OutcomeFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_outcome_free(ptr, 1));
+const PacketFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_packet_free(ptr, 1));
 const SignedFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_signed_free(ptr, 1));

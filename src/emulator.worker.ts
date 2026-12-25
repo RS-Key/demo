@@ -4,6 +4,8 @@
 // The thread of the emulated board. It also gets the firmware, so that the page itself needs no
 // access to the network.
 
+import { parseAuth } from './protocol.ts'
+import type { Packet } from './trace.ts'
 import type { Firmware } from './device.ts'
 import { download, locate } from './firmware.ts'
 import type { Request, Result } from './hooks.ts'
@@ -34,6 +36,7 @@ export type News =
   | { type: 'loading'; version: string; part: number }
   | { type: 'state'; state: keyof typeof State; reason: string }
   | { type: 'frame'; pixels: ArrayBuffer }
+  | { type: 'packet'; id: number; packet: Packet }
   | { type: 'outcome'; id: number; outcome: Result }
   | { type: 'unsaved'; message: string }
   | { type: 'failed'; message: string }
@@ -78,13 +81,23 @@ function fail(error: unknown) {
   post({ type: 'failed', message: panic || reasonFor(error) })
 }
 
-function result(o: Outcome, attested: boolean): Result {
+function result(o: Outcome, request: Request): Result {
+  const { attested, ext } = request
+  function prf(auth: Uint8Array<ArrayBuffer>) {
+    if (!ext?.salts?.length) return
+    const enc = parseAuth(auth).extensions?.get(request.create ? 'hmac-secret-mc' : 'hmac-secret')
+    if (!(enc instanceof Uint8Array)) return
+    const bytes = new Uint8Array(ext.salts.length)
+    o.prf(enc, bytes)
+    return bytes
+  }
   switch (o.verdict) {
     case Verdict.Created: {
       const c = o.created()
       return {
         created: {
           id: c.id,
+          ext: { prf: prf(c.auth_data), supported: o.supported() },
           authData: c.auth_data,
           algorithm: c.algorithm,
           publicKey: c.public_key,
@@ -94,10 +107,16 @@ function result(o: Outcome, attested: boolean): Result {
     }
     case Verdict.Asserted:
       return {
-        assertions: Array.from({ length: o.count }, (_, i) => o.assertion(i)).flatMap((a) =>
+        assertions: Array.from({ length: o.count }, (_, i) => o.assertion(i)).flatMap((a, i) =>
           a
             ? {
                 id: a.credential,
+                ext: {
+                  prf: prf(a.auth_data),
+                  written: o.written(i),
+                  blob: o.blob(i),
+                  originalSize: o.original_size(i),
+                },
                 authData: a.auth_data,
                 signature: a.signature,
                 user: a.user,
@@ -117,9 +136,22 @@ function result(o: Outcome, attested: boolean): Result {
   }
 }
 function serve(on: Board) {
+  while (current) {
+    const p = on.packet()
+    if (!p) break
+    const { command, status, length, bytes, at } = p
+    p.free()
+    post({ type: 'packet', id: current.id, packet: { command, status, length, bytes, at } })
+  }
   const outcome = on.outcome()
   if (outcome && current) {
-    post({ type: 'outcome', id: current.id, outcome: result(outcome, current.attested) })
+    try {
+      post({ type: 'outcome', id: current.id, outcome: result(outcome, current) })
+    } catch (e) {
+      post({ type: 'outcome', id: current.id, outcome: { lost: reasonFor(e) } })
+    } finally {
+      outcome.free()
+    }
     current = undefined
   }
   if (current || on.state !== State.Ready) return
@@ -141,6 +173,11 @@ function serve(on: Board) {
       )
     : Call.get(hash, rpId, verification)
   for (const id of credentials) call.list(id)
+  const ext = current.ext
+  if (ext?.salts) call.prf(ext.salts, random(16))
+  if (ext?.cred) call.cred_blob(ext.cred)
+  const blob = ext?.large
+  if (blob) call.large_blob(blob.op, blob.compressed ?? new Uint8Array(), blob.size ?? 0, random(12))
   on.start(call, random(32))
 }
 

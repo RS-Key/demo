@@ -3,12 +3,13 @@
 
 import { compatibility } from './compat.ts'
 import { requested } from './device.ts'
+import { importPanel } from './response.ts'
 import { historyView } from './history.ts'
 import { closePicker } from './picker.ts'
 import { playground, savedKeys } from './playground.ts'
 import { type Operation, cancel } from './session.ts'
 import { stage } from './stage.ts'
-import { el, errorBox, headline, note, notice } from './ui.ts'
+import { actions, button, el, errorBox, headline, note, notice } from './ui.ts'
 import type { Saved } from './storage.ts'
 
 const main = document.querySelector('main') as HTMLElement
@@ -16,6 +17,7 @@ const nav = document.getElementById('navigation') as HTMLElement
 const menu = document.querySelector('.menu') as HTMLButtonElement
 const session: Operation[] = []
 let chosen = 0
+let guided = false
 let workspace: ReturnType<typeof playground>
 let board: ReturnType<typeof stage>
 let page = 'playground'
@@ -48,7 +50,8 @@ function go(route: string) {
   if (location.hash === '#' + route) render()
   else location.hash = route
 }
-function showInspector(op: Operation) {
+function showInspector(op: Operation, learn = false) {
+  guided = learn
   chosen = session.indexOf(op)
   go('inspector')
 }
@@ -78,16 +81,26 @@ function render() {
     return
   }
   const section = el('section', 'wrap tool')
-  const title = el('div', 'title', headline('WebAuthn Playground'), el('h1', '', name))
+  const heading = el('div', '', headline('WebAuthn Playground'), el('h1', '', name))
+  const title = el('div', 'title', heading)
   section.append(title)
   main.append(section)
-  board.arrive(title)
   if (page === 'inspector') {
+    const toolbar = actions(button('Import', () => importPanel(record), 'minor', 'upload'))
+    title.classList.add('inspector-heading')
+    title.append(toolbar)
     section.append(
-      historyView(session, chosen, (index) => {
-        chosen = index
-      }),
+      historyView(
+        session,
+        chosen,
+        (index) => {
+          chosen = index
+        },
+        toolbar,
+        guided,
+      ),
     )
+    guided = false
   } else {
     const report = el('div', 'split', note('Checking this browser…'))
     section.append(report)
@@ -95,6 +108,7 @@ function render() {
       report.replaceChildren(errorBox(String(e)))
     })
   }
+  board.arrive(title)
 }
 function navigate() {
   cancel()

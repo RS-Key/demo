@@ -15,6 +15,8 @@ import {
   transports,
   uvOptions,
 } from './request.ts'
+import { explained, help } from './help.ts'
+import { scenario } from './scenario.ts'
 import { picker } from './picker.ts'
 import type { Saved } from './storage.ts'
 import {
@@ -69,8 +71,16 @@ function algorithmOrder() {
   return {
     node: details(
       'Algorithms and preference order',
-      note('Checked algorithms are requested from top to bottom. Browser filtering varies.'),
+      el(
+        'p',
+        'muted',
+        'Checked algorithms are requested from top to bottom. Browser filtering varies.',
+        help('algorithm'),
+      ),
       list,
+      note(
+        'Composite IDs −54 to −58 follow draft-07. They require a composite-pqc build and verification of both signatures.',
+      ),
     ),
     set: refresh,
     get: () => ids.map((alg) => ({ type: 'public-key', alg })),
@@ -88,6 +98,7 @@ function extensions(create: boolean) {
     'Large blob',
     create ? ['off', 'preferred', 'required'] : ['off', 'read', 'write'],
     'off',
+    help('largeBlob'),
   )
   const write = input('Large blob data', '', 'Base64URL')
   const blobField = field('Large blob data', write, 'Writes replace existing test data on this credential.')
@@ -118,7 +129,12 @@ function extensions(create: boolean) {
   }
   const node = details(
     'Extensions',
-    note('A browser can ignore extensions. Missing output is inconclusive.'),
+    el(
+      'p',
+      'muted',
+      'A browser can ignore extensions. Missing output is inconclusive.',
+      help('extensions'),
+    ),
     create
       ? el(
           'div',
@@ -128,13 +144,13 @@ function extensions(create: boolean) {
           hmac.node,
           policy.node,
           enforce.node,
-          field('Credential blob', cred),
+          explained('Credential blob', cred, 'credBlob'),
         )
-      : read.node,
+      : el('div', 'inline-option', read.node, help('credBlob')),
     blob.node,
     note(create ? 'Request storage support for this passkey.' : 'Use one allowed credential for writes.'),
     blobField,
-    prf.node,
+    el('div', 'inline-option', prf.node, help('prf')),
     inputs,
   )
   function get() {
@@ -216,10 +232,11 @@ export function editor(
       ['platform', 'This device'],
     ],
     '',
+    help('attachment'),
   )
-  const rk = picker('Discoverable credential', uvOptions, 'preferred')
-  const uv = picker('User verification', uvOptions, 'preferred')
-  const att = picker('Attestation', attestation, 'none')
+  const rk = picker('Discoverable credential', uvOptions, 'preferred', help('discoverable'))
+  const uv = picker('User verification', uvOptions, 'preferred', help('uv'))
+  const att = picker('Attestation', attestation, 'none', help('attestation'))
   const algs = algorithmOrder(),
     ext = extensions(create)
   let records: Saved[] = []
@@ -260,7 +277,7 @@ export function editor(
   }
   const list = details(
     create ? 'Exclude credentials' : 'Allow list and transports',
-    field('Credential IDs', ids),
+    explained('Credential IDs', ids, 'credential'),
     el('div', 'choices', ...transportChecks.map((t) => t.node)),
     note('Transport hints apply to each listed ID. Leave all unchecked to let the browser decide.'),
   )
@@ -306,7 +323,7 @@ export function editor(
       details(
         'Relying party and user',
         field('RP name', name),
-        field('RP ID', rp, 'Restricted to this hostname.'),
+        explained('RP ID', rp, 'rp', 'Restricted to this hostname.'),
         field('Display name', display),
         field('User ID · Base64URL', userId),
         button(
@@ -333,8 +350,8 @@ export function editor(
     list,
     details(
       'Challenge, timeout and hints',
-      !create && field('RP ID', rp, 'Restricted to this hostname.'),
-      field('Challenge · Base64URL', challenge),
+      !create && explained('RP ID', rp, 'rp', 'Restricted to this hostname.'),
+      explained('Challenge · Base64URL', challenge, 'challenge'),
       regen,
       field('Timeout · ms', timeout),
       el('span', 'label', 'Authenticator hints'),
@@ -451,7 +468,13 @@ export function editor(
   const intro = el(
     'div',
     'step-intro',
-    el('h2', '', el('span', 'step', create ? '01' : '02'), create ? 'Register' : 'Sign in'),
+    el(
+      'h2',
+      '',
+      el('span', 'step', create ? '01' : '02'),
+      create ? 'Register' : 'Sign in',
+      help(create ? 'register' : 'signIn'),
+    ),
     el(
       'p',
       '',
@@ -502,6 +525,7 @@ export function editor(
             : { 'Allow list': req.ids.length || 'Discoverable', Mediation: req.mediation }),
           'Requested extensions': Object.keys(req.raw.extensions ?? {}).join(', ') || 'None',
         }),
+        scenario(req),
         recordView(req.raw),
       )
     } catch (e) {
@@ -571,6 +595,13 @@ export function editor(
     username,
     auto,
     update,
+    load(req: RequestInfo) {
+      conditional.input.checked = req.mediation === 'conditional'
+      auto.hidden = !conditional.input.checked
+      raw.value = json(req.raw)
+      setRaw(true)
+      raw.focus()
+    },
     setAdvanced(open: boolean) {
       advanced.hidden = !open
       back.hidden = open

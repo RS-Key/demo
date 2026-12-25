@@ -41,7 +41,11 @@ before that. The page gets the latest stable release for this display from the w
 While the board is open, the emulated key answers the passkey requests of this page in place of
 your browser. Touch the display to answer. Hold the blue button to approve a sign-in. To use user
 verification, first set a PIN on the display under **Settings**, **Security**, **Set FIDO PIN**.
-The emulated key gives no output for extensions other than `credProps`, and has no autofill.
+The emulator handles `credProps`, PRF, `hmacCreateSecret`, `credBlob` and `largeBlob` where supported by
+its firmware. It has no autofill. Protection policy and minimum PIN length requests are browser-only.
+Open **Live CTAP Inspector** while the key waits for a touch. Inspector keeps up to 128 CTAP
+messages per operation, with simulated times, status bytes and CBOR. PIN/UV exchanges and
+sensitive extension commands show only metadata. Native browser operations have no CTAP trace.
 **RESET** restarts the board and **BAT_PWR** works as on the board. **BOOT** only moves.
 A press on the body tilts the board a little.
 
@@ -63,7 +67,7 @@ pictures of the board and changes between them at once. The board then stays in 
 ## Tools
 
 - **Registration settings** include presets for hardware keys, passwordless sign-in, resident keys, UV,
-  attestation and ML-DSA. Choose algorithms in preference order. The first matching choice
+  attestation, ML-DSA and experimental composite credentials. Choose algorithms in preference order. The first matching choice
   is up to the browser and authenticator.
 - **Authentication settings** accept an allow list with transports. Leave it empty to discover a
   credential. A matching local public key is still needed. For conditional mediation, start
@@ -73,13 +77,67 @@ pictures of the board and changes between them at once. The board then stays in 
   records for the same RP and rejects duplicates atomically. Removing records leaves
   passkeys on the device or in the password manager.
 - **Inspector** lists the last 12 operations in this tab, newest first. Select a row or use
-  the arrow keys to compare events. Open sections and data formats carry over when available.
-  Explore client data, authenticator flags,
-  COSE keys, signatures, attestation and extension outputs as JSON, hex, Base64URL or CBOR
-  diagnostic notation where applicable. Binary offsets start at zero and end inclusively.
+  the arrow keys to change events. Keep the current tab and raw format across events when
+  available. Use **Import**, **Compare** and **Export** in the header.
 - **Compatibility** probes browser features and runs local sign/verify tests with disposable
-  keys. A working verifier says nothing about which algorithms the browser will pass to a key.
+  keys. A local probe measures verifier support. Browser and firmware support can differ.
   A browser or OS can filter a request before the authenticator sees it.
+
+### Learn from a request
+
+Select an info icon beside a setting or result to read a short explanation. Some include
+the value from the selected operation. Explanations work offline. Following a documentation
+link opens a new tab without passing the current URL or any operation data.
+
+Choose **Learn** after registration or sign-in, or in **Inspector**. Walk through the actual
+challenge, browser options, authenticator response and verification result. Follow the links
+to inspect fields, then return to Learn to continue. Imported responses have no original
+request. Cancelled operations can end before any response arrives.
+
+**Overview** shows the result and verification checks. **Request & response** shows decoded
+fields. **Cryptography** explains the public key, attestation or signature. **Extensions**
+shows optional features. **CTAP** lists captured emulator messages. Only applicable tabs
+appear. In **Raw**, select a field to see JSON, hex, Base64URL or CBOR diagnostic notation
+where available. Byte offsets start at zero and end inclusively.
+
+### Share a scenario
+
+In **Request preview** or **Inspector → Export**, copy a settings link or export a
+Playwright test. The link encodes one step in a URL fragment. Opening it fills the JSON editor
+with a fresh challenge and disposable data. Review it before submitting. Account names, IDs,
+credential lists, PRF inputs, blob contents and custom format strings are omitted or replaced.
+A blob write needs a real credential ID in place of the random placeholder.
+
+Run the exported `.spec.ts` with Playwright and Chromium against `npm run dev`. Set
+`PLAYGROUND_URL` to change the default URL `http://localhost:4821/`. An authentication test
+registers a fresh resident key first. The CDP virtual authenticator has its own limits. It
+cannot reproduce all browser policies, conditional UI, RS-Key firmware or composite signatures.
+
+### Inspect and compare
+
+**Inspector → Import** accepts a paste or JSON file up to 2 MiB from
+`PublicKeyCredential.toJSON()` or a full operation export. Byte fields use unpadded Base64URL.
+Only the credential response is decoded. Imported verdicts and traces are ignored. Client
+extension results are summarized. No challenge, origin, RP or account binding is established.
+An import never writes credentials, reserves challenges or updates counters. Select **Compare** to compare the current entry with another entry. Imports stay out of diagnostics.
+
+**AAGUID Explorer** in Compatibility and **Inspector → Cryptography** searches a local display cache
+from [FIDO Convenience MDS](https://fidoalliance.org/specs/mds/fido-convenience-metadata-service-v1.0-ps-20250521.html).
+An unnamed entry is searchable by ID. The RS-Key identifier is [self-published](https://github.com/TheMaxMur/RS-Key/tree/develop/metadata).
+A matching AAGUID does not authenticate a device. For details, review the [FIDO terms](https://fidoalliance.org/metadata/metadata-legal-terms/),
+then choose or drop the latest signed MDS BLOB and both current GlobalSign CRLs. Remove
+individual files with the adjacent close buttons before verifying. The optional
+links open external sites. Search and file checks stay local. Clear the loaded metadata or reload
+to discard it. Review status history and model capabilities separately from the signature verdict.
+
+**Related Origins** in Compatibility checks a pasted `/.well-known/webauthn` document with a
+five-label budget and the Public Suffix List. It cannot test HTTP delivery or change the RP ID.
+**WebAuthn Signal API** shows browser support. After a successful native sign-in, choose a
+verified test credential and confirm a specific signal. Unknown or omitted credentials may be
+permanently removed from synced devices. Check the entire list before sending. Signals do not
+edit local records and a resolved browser call cannot confirm device changes.
+
+### Request data
 
 Both editors accept the inner `publicKey` object as JSON with unpadded Base64URL for byte
 fields. Editing JSON switches the request source. Returning to fields discards those edits.
@@ -113,13 +171,19 @@ The verifier checks the ceremony type, challenge, exact origin, RP ID hash, pres
 credential binding, backup flags and user handle. For sign-in it verifies the signature over
 the original authenticator data concatenated with SHA-256 of the original client data.
 Two zero counters are valid. A counter that fails to advance produces a warning.
-Registration handles `none` and `packed` statements, including self-attestation and supported
-X.509 leaf signatures. No certificate path or manufacturer trust is established. Unsupported
-formats can be inspected but do not create a verified record.
+Registration handles `none`, `packed` and `fido-u2f`. For Apple ES256, the verifier checks the
+nonce and credential public key. Apple remains inspection-only without a trusted issuer.
+Supplied X.509 links, dates, usage and CA constraints are checked. Inspector can also test a
+separate PEM anchor. This is a limited path check. It does not evaluate manufacturer trust,
+certificate policies or attestation revocation. Unsupported formats never create a saved record.
+
+The 24 COSE choices include five experimental RS-Key combinations (`-54` through `-58`).
+A `composite-pqc` build is required to exercise them on the board. Both ML-DSA and the
+traditional signature must verify. The draft identifiers may change.
 
 The default report excludes raw messages, account and credential identifiers, certificates,
 PRF results and browser exception text. Review browser information before posting an issue.
-Full operation and credential exports contain identifying information. PRF results are held
+Full exports can contain identifying information, extension data and raw CTAP messages. PRF results are held
 only for the latest operation and require an explicit reveal. Reloading clears session history.
 **Clear local data** removes saved credentials, used challenge hashes, the emulated key and session
 results in this tab. Close other tabs to discard copies held in memory.

@@ -3,7 +3,8 @@
 
 import { type Bytes, type Dict, b64, bytes, check, join, object, sha256, text, utf } from './bytes.ts'
 import { type Auth, type Attestation, binary, decodeMap, parseAuth, parseAttestation } from './protocol.ts'
-import { algorithm, certificate, importKey, label, Unsupported, verifySignature } from './algorithms.ts'
+import { algorithm, importKey, label, Unsupported, verifySignature } from './algorithms.ts'
+import { checkAttestation } from './attestation.ts'
 import type { RequestInfo } from './request.ts'
 import type { Saved } from './storage.ts'
 
@@ -61,7 +62,7 @@ export interface Report {
   certificates?: Dict[]
   algorithm?: number
   record?: Saved
-  result: 'Rejected' | 'Unsupported' | 'Registered' | 'Verified'
+  result: 'Rejected' | 'Unsupported' | 'Registered' | 'Verified' | 'Decoded'
 }
 export async function verify(
   req: RequestInfo,
@@ -117,7 +118,7 @@ export async function verify(
       'Backup eligibility changed or backup state is inconsistent',
     )
     const idOK = res.id === b64(res.rawId) && res.rawId.length > 0 && res.rawId.length <= 1023
-    const message = join(auth.raw, await sha256(res.clientDataJSON))
+    const clientHash = await sha256(res.clientDataJSON)
     if (create) {
       const u = req.user,
         att = out.att
@@ -141,41 +142,7 @@ export async function verify(
       stage = 'COSE public key'
       await importKey(attested.key)
       step(stage, 'Passed', label(attested.alg))
-      const { fmt, statement, certs } = att
-      stage = 'Certificate parsing'
-      if (certs.length) {
-        out.certificates = await Promise.all(certs.map(certificate))
-        step(stage, 'Passed', certs.length + ' certificate(s)')
-      }
-      step(
-        'Certificate chain',
-        certs.length ? 'Not evaluated' : 'Not applicable',
-        certs.length ? 'No path validation performed' : '',
-      )
-      step('Attestation trust', 'Not evaluated', 'No trusted roots configured')
-      stage = 'Attestation signature'
-      if (fmt === 'none') {
-        check(statement.size === 0, 'Unexpected statement for none')
-        step(stage, 'Not applicable', 'No attestation signature')
-      } else if (fmt === 'packed') {
-        const id = statement.get('alg')
-        check(
-          typeof id === 'number' && !statement.has('ecdaaKeyId'),
-          'Invalid or unsupported packed statement',
-        )
-        const key = out.certificates?.[0]?.spki as Bytes | undefined
-        if (!key) check(id === attested.alg, 'Self-attestation algorithm mismatch')
-        test(
-          stage,
-          await verifySignature(
-            key ?? attested.key,
-            id,
-            binary(statement.get('sig'), 'signature'),
-            message,
-          ),
-          'Invalid packed signature',
-        )
-      } else step(stage, 'Unsupported', fmt + ' attestation was parsed only')
+      await checkAttestation(out, auth, att, clientHash)
       candidate = {
         id: res.id,
         userId: u.id,
@@ -184,7 +151,7 @@ export async function verify(
         cose: b64(attested.cose),
         alg: attested.alg,
         aaguid: attested.aaguid,
-        format: fmt,
+        format: att.fmt,
         attachment: res.attachment,
         transports: res.transports,
         created: new Date().toISOString(),
@@ -222,7 +189,12 @@ export async function verify(
         )
         stage = 'Signature'
         const key = decodeMap(bytes(record.cose))
-        const ok = await verifySignature(key, record.alg, binary(res.signature, 'signature'), message)
+        const ok = await verifySignature(
+          key,
+          record.alg,
+          binary(res.signature, 'signature'),
+          join(auth.raw, clientHash),
+        )
         test(stage, ok, 'Signature did not verify with the stored key')
         if (ok)
           candidate = {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 RS-Key contributors
 
 import { type Dict, b64, bytes, check, object, random } from './bytes.ts'
+import { suites } from './composite.ts'
 import { algorithm } from './algorithms.ts'
 
 export type Kind = 'create' | 'get'
@@ -23,6 +24,7 @@ export const presets = {
   'User verification required': { uv: 'required' },
   'Attestation testing': { att: 'direct', attachment: 'cross-platform' },
   'Post-quantum credential': { algs: [-48, -49, -50], attachment: 'cross-platform' },
+  'Composite ML-DSA (draft)': { algs: suites.map((s) => s.id), attachment: 'cross-platform' },
   Custom: {},
 }
 export function creation(host: string, name: string, preset: keyof typeof presets = 'Standard passkey') {

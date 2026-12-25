@@ -22,6 +22,7 @@ async function key(page: Page, automatic = true) {
   return { session, authenticatorId }
 }
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
+const tab = (p: Page, name: string) => p.getByRole('tab', { name, exact: true }).click()
 const nav = (p: Page, name: string) => p.getByRole('navigation').getByText(name, { exact: true }).click()
 const reg = (page: Page) => page.getByRole('region', { name: 'Registration settings' })
 const auth = (page: Page) => page.getByRole('region', { name: 'Authentication settings' })
@@ -54,9 +55,10 @@ test('playground, verified assertion, inspector and redacted report', async ({ p
   await expect(page.getByText('Signature verified', { exact: true })).toBeVisible()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page.getByText('Verification checks').click()
+  await expect(page.getByRole('heading', { name: 'Verification checks' })).toBeVisible()
   await expect(page.getByText('Signature', { exact: true })).toBeVisible()
-  await page.getByText(/^Authenticator data ·/).click()
+  await tab(page, 'Raw')
+  await choose(page, 'Data field', 'Authenticator data', page.getByRole('tabpanel'))
   await expect(page.getByText('RP ID hash').last()).toBeVisible()
   await nav(page, 'Compatibility')
   const report = await download(page, 'Export diagnostic report')
@@ -189,8 +191,10 @@ test('direct attestation is parsed without a trust claim', async ({ page }) => {
   await expect(page.getByText('Credential created')).toBeVisible()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page.getByText('Verification checks').click()
+  await expect(page.getByRole('heading', { name: 'Verification checks' })).toBeVisible()
+  await tab(page, 'Cryptography')
   const fmt = await page.getByText(/Attestation statement ·/).textContent()
+  await tab(page, 'Overview')
   expect(fmt).toMatch(/packed|none/)
   if (fmt?.endsWith('packed')) {
     await expect(page.getByText('Attestation signature', { exact: true }).locator('..')).toContainText(
@@ -235,10 +239,7 @@ test('PRF and largeBlob with the virtual key', async ({ page }) => {
   await expect(page.getByText('Signature verified')).toBeVisible()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page
-    .locator('summary')
-    .filter({ hasText: /^Extensions$/ })
-    .click()
+  await tab(page, 'Extensions')
   await expect(page.locator('dd span').filter({ hasText: /"written": true/ })).toBeVisible()
   await nav(page, 'Playground')
   await choose(page, 'Large blob', 'read', auth(page))
@@ -248,10 +249,7 @@ test('PRF and largeBlob with the virtual key', async ({ page }) => {
   await expect(page.getByText('Signature verified')).toBeVisible()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page
-    .locator('summary')
-    .filter({ hasText: /^Extensions$/ })
-    .click()
+  await tab(page, 'Extensions')
   await expect(page.locator('dd span').filter({ hasText: /"blob": "dGVzdA"/ })).toBeVisible()
   await click(page, 'Reveal PRF output')
   const secret = JSON.parse(
@@ -337,14 +335,18 @@ test('playground settings affect native requests, cancellation preserves the for
   await expect(page.getByText('Credential created', { exact: true })).toBeVisible()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page.getByText('Raw request', { exact: true }).click()
-  const raw = page.locator('details[open] pre').first()
+  await tab(page, 'Raw')
+  const raw = page.getByRole('tabpanel').locator('pre')
   await expect(raw).toContainText('"authenticatorAttachment": "cross-platform"')
   await expect(raw).toContainText('"userVerification": "required"')
   await page.getByRole('radio', { name: /Registration.*Cancelled/ }).check()
   await expect(page.getByRole('heading', { name: 'Operation cancelled' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Data field' }).click()
+  await expect(page.getByRole('option', { name: 'Raw response' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await tab(page, 'Overview')
   await expect(page.getByText(/AbortError/)).toBeVisible()
-  await expect(page.getByText('Raw response')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Cryptography' })).toHaveCount(0)
 })
 
 test('mobile playground uses a discoverable credential and keeps the result in view', async ({ page }) => {
@@ -364,8 +366,8 @@ test('mobile playground uses a discoverable credential and keeps the result in v
   await expect(page.getByText('Signature verified', { exact: true })).toBeInViewport()
   await click(page, 'Open inspector')
   await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
-  await page.getByText('Raw request', { exact: true }).click()
-  const raw = page.locator('details[open] pre').first()
+  await tab(page, 'Raw')
+  const raw = page.getByRole('tabpanel').locator('pre')
   await expect(raw).toContainText('challenge')
   await expect(raw).not.toContainText('allowCredentials')
 })
@@ -472,19 +474,20 @@ test('Inspector compares events in place and keeps the selected data format', as
   const create = history.getByRole('radio', { name: /Registration.*Registered/ })
   await expect(history.getByRole('radio')).toHaveCount(2)
   await expect(login).toBeChecked()
-  await page.getByText('Raw request', { exact: true }).click()
-  await page.getByText(/^clientDataJSON ·/).click()
+  await tab(page, 'Raw')
+  await expect(page.getByRole('tabpanel').locator('pre')).toContainText('challenge')
+  await choose(page, 'Data field', 'clientDataJSON', page.getByRole('tabpanel'))
   const hex = page
     .getByRole('radiogroup', { name: 'clientDataJSON format' })
     .getByRole('radio', { name: 'Hex' })
   await hex.check()
-  const data = page.locator('details[open]').filter({ hasText: 'clientDataJSON' }).locator('pre')
+  const data = page.getByRole('tabpanel').locator('pre')
   await expect(data).toContainText('000000')
   const assertion = await data.innerText()
   await create.check()
   await expect(page.getByRole('heading', { name: 'Credential created' })).toBeVisible()
   await expect(page.getByText('webauthn.create')).toBeVisible()
-  await expect(page.locator('details[open] pre').first()).toContainText('"pubKeyCredParams"')
+  await expect(page.getByRole('combobox', { name: 'Data field' })).toContainText('clientDataJSON')
   await expect(hex).toBeChecked()
   await expect(data).toContainText('000000')
   await expect(data).not.toHaveText(assertion)
@@ -492,6 +495,10 @@ test('Inspector compares events in place and keeps the selected data format', as
   await expect(login).toBeChecked()
   await expect(login).toBeFocused()
   await expect(data).toHaveText(assertion)
+  await choose(page, 'Data field', 'Raw request', page.getByRole('tabpanel'))
+  await create.check()
+  await expect(data).toContainText('"pubKeyCredParams"')
+  await login.check()
   await expect(page.getByText('webauthn.get')).toBeVisible()
 
   await create.check()
@@ -515,4 +522,295 @@ test('Inspector compares events in place and keeps the selected data format', as
   }
   await page.reload()
   await expect(page.getByText('No operations yet')).toBeVisible()
+})
+
+test('settings link is local and inert, exports contain disposable options', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/#registration')
+  await reg(page).getByRole('button', { name: 'Edit JSON' }).click()
+  const editor = reg(page).getByLabel('Request JSON')
+  const raw = JSON.parse(await editor.inputValue())
+  raw.user.name = 'never-in-a-link'
+  raw.pubKeyCredParams = [{ type: 'public-key', alg: -54 }]
+  await editor.fill(JSON.stringify(raw))
+  await reg(page).getByText('Request preview').click()
+  await click(page, 'Copy settings link')
+  const url = await page.evaluate(() => navigator.clipboard.readText())
+  expect(url).toContain('/#settings-v1.')
+  const data = Buffer.from(url.split('.')[url.split('.').length - 1], 'base64url').toString()
+  expect(data).not.toContain('never-in-a-link')
+  expect(data).not.toContain(raw.user.id)
+  const download = page.waitForEvent('download')
+  await click(page, 'Export Playwright')
+  const script = await readFile(await (await download).path(), 'utf8')
+  expect(script).toContain('WebAuthn.addVirtualAuthenticator')
+  expect(script).not.toContain(raw.challenge)
+  await page.goto(url)
+  await expect(editor).not.toHaveValue(JSON.stringify(raw))
+  const loaded = JSON.parse(await editor.inputValue())
+  expect(loaded.pubKeyCredParams).toEqual(raw.pubKeyCredParams)
+  expect(loaded.challenge).not.toBe(raw.challenge)
+  expect(loaded.user.id).not.toBe(raw.user.id)
+  await expect(page.locator('.pending')).toHaveCount(0)
+  await page.goto('/#settings-v1.bad')
+  await expect(page.locator('#notice')).toContainText('Invalid settings link')
+  await expect(editor).toHaveValue(JSON.stringify(loaded, null, 2))
+})
+
+async function widths(page: Page) {
+  for (const theme of ['dark', 'light']) {
+    await page.locator('html').evaluate((html, theme) => {
+      html.dataset.theme = theme
+    }, theme)
+    for (const width of [320, 390, 800, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        theme + ' ' + width,
+      ).toBeLessThanOrEqual(width)
+    }
+  }
+}
+test('import is read-only, compares with history and stays out of diagnostic export', async ({ page }) => {
+  await key(page)
+  await page.goto('/')
+  await click(page, 'Create passkey')
+  await expect(page.getByText('Credential created')).toBeVisible()
+  await click(page, 'Open inspector')
+  const exported = page.waitForEvent('download')
+  page.once('dialog', (d) => d.accept())
+  await click(page, 'Export')
+  await click(page, 'Export full operation')
+  const original = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
+  const panel = page.getByRole('button', { name: 'Import', exact: true })
+  await expect(page.locator('.tool > .title')).toHaveCSS('border-bottom-width', '1px')
+  await expect(page.locator('.tool > details')).toHaveCount(0)
+  await panel.click()
+  const raw = page.getByLabel('Response JSON')
+  await raw.fill('{"type":"public-key"}')
+  await click(page, 'Decode response')
+  await expect(page.locator('.error')).toContainText('PublicKeyCredential')
+  await raw.fill(JSON.stringify(original.response))
+  await click(page, 'Decode response')
+  await expect(page.getByText('Imported response · read only')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Export', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Request & response' })).toHaveCount(0)
+  await tab(page, 'Learn')
+  await expect(page.getByText(/no original request/)).toBeVisible()
+  await click(page, 'Compare')
+  await expect(page.locator('.comparison')).toContainText('Imported')
+  await expect(page.locator('.comparison')).toContainText('Registered')
+  await page.keyboard.press('Escape')
+  await tab(page, 'Cryptography')
+  await page.getByText('AAGUID Explorer').click()
+  await expect(page.getByLabel('Model or AAGUID')).toHaveValue(/^[a-f0-9-]{36}$/)
+  await widths(page)
+  await page.goto('/#compatibility')
+  const diag = page.waitForEvent('download')
+  await click(page, 'Export diagnostic report')
+  const report = JSON.parse(await readFile(await (await diag).path(), 'utf8'))
+  expect(report.operations).toHaveLength(1)
+  await page.goto('/#credentials')
+  await expect(page.locator('.credentials > summary')).toContainText('(1)')
+})
+
+test('Explorer searches locally, supports keyboard and Related Origins', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.url().startsWith('https:')) requests.push(req.url())
+  })
+  await page.goto('/#compatibility')
+  const summary = page.getByText('AAGUID Explorer')
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  const box = page.getByLabel('Model or AAGUID')
+  await expect(box).toBeFocused()
+  expect(await box.evaluate((n) => getComputedStyle(n).outlineStyle)).not.toBe('none')
+  await box.fill('token2')
+  await expect(page.locator('.model').first()).toBeVisible()
+  await box.fill('eabb46cce24180bfae9e96fa6d2975cf')
+  await expect(page.locator('.model')).toContainText('TOKEN2 PIN Plus')
+  await expect(page.getByText('1 matching model', { exact: true })).toBeVisible()
+  await box.fill('rs-key')
+  await expect(page.locator('.model')).toContainText('2479c7bf')
+  await page.getByText('Open signed FIDO MDS').click()
+  await page.getByText('Related Origins', { exact: true }).click()
+  await click(page, 'Check origin')
+  await expect(page.getByText('Origin matched').locator('..')).toContainText('Yes')
+  await widths(page)
+  expect(requests).toEqual([])
+})
+
+test('signed metadata loads separately from the display catalog', async ({ page }) => {
+  const dir = process.env.MDS_DIR
+  test.skip(!dir, 'Supply an up-to-date signed BLOB and two issuer CRLs')
+  await page.goto('/#compatibility')
+  await page.getByText('AAGUID Explorer').click()
+  await page.getByLabel('Model or AAGUID').fill('eabb46cce24180bfae9e96fa6d2975cf')
+  await page.getByText('Open signed FIDO MDS').click()
+  await page
+    .getByLabel('MDS files')
+    .setInputFiles(['mds.jwt', 'leaf.crl', 'root.crl'].map((n) => dir + '/' + n))
+  await click(page, 'Verify metadata')
+  await expect(page.getByText('Signature and revocation lists checked.')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.model')).toContainText('FIDO_CERTIFIED_L2')
+  await widths(page)
+  await click(page, 'Clear signed metadata')
+  await expect(page.locator('.model')).not.toContainText('FIDO_CERTIFIED_L2')
+})
+
+test('browser signals require a verified account and explicit confirmation', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const method of [
+      'signalUnknownCredential',
+      'signalAllAcceptedCredentials',
+      'signalCurrentUserDetails',
+    ]) {
+      Object.defineProperty(PublicKeyCredential, method, {
+        value: async (data: unknown) => localStorage.setItem('test-' + method, JSON.stringify(data)),
+      })
+    }
+  })
+  await key(page)
+  await page.goto('/')
+  await click(page, 'Create passkey')
+  await expect(page.getByText('Credential created')).toBeVisible()
+  await click(page, 'Authenticate')
+  await expect(page.getByText('Signature verified')).toBeVisible()
+  await page.goto('/#compatibility')
+  await page.getByText('WebAuthn Signal API').click()
+  await widths(page)
+  const dismissed = page.waitForEvent('dialog').then((d) => d.dismiss())
+  await click(page, 'signalUnknownCredential')
+  await dismissed
+  const sent = (method: string) =>
+    page.evaluate((name) => JSON.parse(localStorage.getItem('test-' + name) ?? 'null'), method)
+  expect(await sent('signalUnknownCredential')).toBeNull()
+  for (const method of [
+    'signalUnknownCredential',
+    'signalAllAcceptedCredentials',
+    'signalCurrentUserDetails',
+  ]) {
+    const accepted = page.waitForEvent('dialog').then((d) => d.accept())
+    await click(page, method)
+    await accepted
+    await expect.poll(() => sent(method)).toMatchObject({ rpId: 'localhost' })
+  }
+  expect((await sent('signalAllAcceptedCredentials')).allAcceptedCredentialIds).toEqual([
+    (await sent('signalUnknownCredential')).credentialId,
+  ])
+  expect((await sent('signalCurrentUserDetails')).userId).toBe(
+    (await sent('signalAllAcceptedCredentials')).userId,
+  )
+})
+
+test('Learn follows the selected response, links to its fields and keeps context', async ({ page }) => {
+  const external: string[] = []
+  page.on('request', (req) => {
+    if (req.url().startsWith('https:')) external.push(req.url())
+  })
+  await key(page)
+  await page.goto('/#registration')
+  const info = reg(page).getByRole('button', { name: 'About User verification (UV)' })
+  await info.press('Enter')
+  const pop = page.getByRole('dialog')
+  await expect(pop).toHaveAccessibleName('User verification (UV)')
+  await expect(pop.getByRole('link', { name: 'MDN' })).toHaveAttribute('href', /\/Authenticator_data$/)
+  await expect(pop.getByRole('link', { name: 'W3C specification' })).toHaveAttribute(
+    'href',
+    /#user-verification$/,
+  )
+  for (const a of await pop.locator('a').all()) {
+    await expect(a).toHaveAttribute('rel', 'noopener noreferrer')
+    await expect(a).toHaveAttribute('target', '_blank')
+  }
+  await page.keyboard.press('Escape')
+  await expect(info).toBeFocused()
+  await click(page, 'Create passkey')
+  await click(page, 'Learn')
+  const learnTab = page.getByRole('tab', { name: 'Learn' })
+  await expect(learnTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'CTAP' })).toHaveCount(0)
+  const data = page.locator('.guide-content dd')
+  const challenge = await data.first().innerText()
+  expect(challenge.length).toBeGreaterThan(30)
+  await expect(data).toHaveText([challenge, challenge])
+  await click(page, 'Next')
+  await click(page, 'See the request JSON')
+  await expect(page.getByRole('tabpanel').locator('pre')).toContainText(challenge)
+  await tab(page, 'Learn')
+  await expect(page.getByText('Step 2 of 5')).toBeVisible()
+  await click(page, 'Next')
+  await click(page, 'Next')
+  await click(page, 'Inspect the public key')
+  await expect(page.getByRole('heading', { name: /COSE public key/ })).toBeVisible()
+  await tab(page, 'Learn')
+  await click(page, 'Next')
+  await click(page, 'Finish')
+  const first = page.getByRole('tab', { name: 'Overview' })
+  await expect(first).toBeFocused()
+  await first.press('ArrowLeft')
+  await expect(learnTab).toBeFocused()
+  await learnTab.press('Home')
+  await first.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Request & response' })).toBeFocused()
+  await tab(page, 'Overview')
+  await click(page, 'About User verification (UV)')
+  await expect(pop).toContainText('UV is set')
+  await widths(page)
+  await click(page, 'Close')
+  await nav(page, 'Playground')
+  await click(page, 'Authenticate')
+  await click(page, 'Learn')
+  await expect(page.getByRole('button', { name: /Read the signature/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Find the public key/ })).toHaveCount(0)
+  await widths(page)
+  expect(external).toEqual([])
+})
+
+test('Inspector file selection handles drops, removal and the JSON size limit', async ({ page }) => {
+  await page.goto('/#inspector')
+  await click(page, 'Import')
+  const panel = page.getByRole('dialog')
+  await expect(panel).toHaveAccessibleName('Import WebAuthn response')
+  const files = panel.getByLabel('Response file', { exact: true })
+  const zone = panel.locator('.drop-zone')
+  await zone.evaluate((n) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File(['{}'], '<demo>.json', { type: 'application/json' }))
+    n.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+  })
+  await expect(panel.locator('.file-list')).toContainText('<demo>.json')
+  await expect(panel.locator('.file-list demo')).toHaveCount(0)
+  await click(page, 'Remove <demo>.json')
+  await expect(panel.getByRole('button', { name: 'Choose file' })).toBeFocused()
+  await expect(panel.locator('.file-list')).toBeEmpty()
+  await files.setInputFiles({
+    name: 'large.json',
+    mimeType: 'application/json',
+    buffer: Buffer.alloc(2 * 1024 * 1024 + 1),
+  })
+  await click(page, 'Decode response')
+  await expect(panel.getByRole('alert')).toContainText('exceeds 2 MiB')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeFocused()
+  await expect(page.getByText('No operations yet')).toBeVisible()
+  await page.goto('/#compatibility')
+  await page.getByText('AAGUID Explorer').click()
+  await page.getByText('Open signed FIDO MDS').click()
+  const upload = page.getByLabel('MDS files', { exact: true })
+  const file = (name: string) => ({
+    name,
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('test'),
+  })
+  await upload.setInputFiles([file('metadata.jwt'), file('a.crl')])
+  await upload.setInputFiles(file('b.crl'))
+  await expect(page.locator('.file-list > div')).toHaveCount(3)
+  await click(page, 'Remove a.crl')
+  await expect(page.getByText('2 of 3 selected')).toBeVisible()
+  await click(page, 'Verify metadata')
+  await expect(page.getByText(/Select the BLOB and both DER CRLs/)).toBeVisible()
+  await widths(page)
 })

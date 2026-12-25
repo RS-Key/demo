@@ -16,6 +16,24 @@ The stored hash prevents reuse across tabs until local data is cleared.
 Only a complete supported result can produce a record for [storage](src/storage.ts).
 The inspector consumes the captured operation, including partial results on failure.
 
+[External response imports](src/response.ts) join the in-memory history as read-only events.
+They never enter the ceremony or storage paths. Keep them out of reports and signal eligibility.
+[Settings links and Playwright files](src/scenario.ts) share a projection of validated options.
+Restoring a link validates the reconstructed request and requires an exact round trip through
+that projection. Never embed raw user JSON in a URL or a generated script.
+
+## Inspector and guidance
+
+[History](src/history.ts) offers tabs based on the selected operation. Build the visible
+panel on demand. Leave sensitive output behind when switching tabs or events. The
+[raw viewer](src/inspector-data.ts) remembers the selected field and format.
+[Learn](src/learn.ts) uses the same captured bytes and report as the other tabs. Never run
+a second ceremony to populate a guide or infer successful verification from an import.
+
+Keep [help topics](src/help.ts) local. Only link to fixed documentation URLs, with
+no referrer or opener. File uploads in [the picker](src/files.ts) stay local. Keep size
+and protocol validation in the consuming parser.
+
 ## Algorithms
 
 1. Check the [IANA COSE registry](https://www.iana.org/assignments/cose/cose.xhtml)
@@ -31,15 +49,48 @@ The inspector consumes the captured operation, including partial results on fail
    in [the protocol suite](tests/verification.test.ts). Keep unsupported paths explicit.
    A successful local probe does not establish support in WebAuthn or a device.
 
+The [composite suites](src/composite.ts) use the provisional IDs in
+[draft-ietf-jose-pq-composite-sigs-07](https://www.ietf.org/archive/id/draft-ietf-jose-pq-composite-sigs-07.html)
+and the [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) message representative with
+empty application context. The AKP key and signature put ML-DSA first. The second component
+uses DER ECDSA with an uncompressed point, or Ed25519. Test both components independently.
+
 ## Attestation
 
 Follow [WebAuthn registration](https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential)
 and [assertion verification](https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion).
 Check the format-specific fields and original signed bytes. Add tests for malformed
 statements, wrong algorithms and mismatched signatures. X.509 parsing uses Peculiar.
-The packed verifier checks a self-signature or a supported certificate public key.
-Certificate profiles, chain validation and trust anchors are separate concerns.
-Do not infer trust from a signature check.
+[Statement checks](src/attestation.ts) distinguish packed self-signatures, certificate
+signatures, U2F registration bytes and Apple nonce/key binding. [Path checks](src/certificates.ts)
+operate on an ordered chain, require valid signatures on available links and check dates,
+CA, path length, key usage and critical extensions. The optional PEM anchor belongs only to
+that Inspector view. This is a diagnostic subset of PKIX. No root supplied by a credential
+can set a trusted verdict.
+
+## Local metadata
+
+The display-only catalog contains IDs and names from [Convenience MDS](https://c-mds.fidoalliance.org/).
+Review the serial number and generated diff when updating. No network is used at build time.
+
+```sh
+curl -fsSL https://c-mds.fidoalliance.org/ -o /tmp/rskey-names.json
+node catalog.mjs /tmp/rskey-names.json
+npx biome format --write src/catalog.ts
+```
+
+[Signed MDS import](src/mds.ts) supports the RS256 profile with the three-certificate x5c
+chain to the [GlobalSign R46 key](https://fidoalliance.org/metadata/). The pin is SHA-256 of
+the DER SubjectPublicKeyInfo. Review the pin and CRL links on signer rotation. The app checks
+both issuer CRLs, signature, update deadline and serial against the snapshot and current tab.
+It cannot establish that a newer release is unavailable. Follow the [MDS terms](https://fidoalliance.org/metadata/metadata-legal-terms/).
+Keep full metadata files outside this repository. For the optional tests, use the three links
+in Explorer and set `MDS_DIR` to an absolute directory containing `mds.jwt`, `leaf.crl` (signer)
+and `root.crl` (issuer). The display cache provides no security assertions.
+
+The offline Related Origins check uses `tldts` with private suffixes for the registrable label.
+The [Signal API](src/signals.ts) test replaces the three browser methods with spies. Never use
+real accounts in this test.
 
 ## Extensions
 
@@ -109,12 +160,32 @@ the headers of its own file. So the page keeps `connect-src 'none'` and needs no
 `'wasm-unsafe-eval'`. If the host starts to send a CSP header, the worker needs
 `'wasm-unsafe-eval'` and `connect-src 'self' https://rskey.fob.wtf https://rskey-assets.cofob.dev`.
 
-To update the emulator, build it in the RS-Key repository and copy four files:
+The bundled emulator comes from [this RS-Key revision](https://github.com/TheMaxMur/RS-Key/tree/4cc5246021f4e762cd1d32f2e4fe518d64d9372c/tools/emu/web).
+Its WebAssembly host provides CTAP trace events and handles WebAuthn extensions.
+Rebuild the checked-in pair together, starting in this repo.
 
 ```sh
+demo=$PWD
+git init ../rskey-web-source
+cd ../rskey-web-source
+revision=4cc5246021f4e762cd1d32f2e4fe518d64d9372c
+git fetch --depth=1 https://github.com/TheMaxMur/RS-Key.git "$revision"
+git checkout --detach "$revision"
+nix develop .#web -c cargo test --locked --manifest-path tools/emu/web/Cargo.toml --target "$(nix develop .#web -c rustc -vV | sed -n 's/^host: //p')"
 nix develop .#web -c ./scripts/build-web.sh
-cp target/web/{rsk_emu.js,rsk_emu_bg.wasm,bootrom.bin,bootrom-LICENSE.txt} ../rs-key-demo/src/wasm/
+cp target/web/rsk_emu.js target/web/rsk_emu_bg.wasm "$demo/src/wasm/"
 ```
 
-`rsk_emu.d.ts` is written by hand. It must match `tools/emu/web/src/lib.rs`. Then run the test
-with `LIVE_FIRMWARE=1`. `Board` has no input for the BOOT button yet.
+The boot ROM and its license are unchanged. Trace packets come from the host link, before
+WebAuthn attestation filtering. Only the emulator worker can request them. Keep sensitive
+command bytes out of the packet queue. The emulator handles PRF requests through CTAP PIN/UV
+protocol 2. Blob I/O supports direct `largeBlob` and the RS-Key single-fragment encrypted array.
+PRF results must only reach the current selection. The complete private export includes
+trace data and firmware version. Never add either raw packets or PRF results to diagnostics.
+
+Run `LIVE_FIRMWARE=1 CHROME_CHANNEL=chrome npm run check` to exercise the latest display
+release. For the separate composite test also set `COMPOSITE_UF2` to an absolute path to a
+display build with `display,composite-pqc,pqc-self-attestation,advertise-pqc`. The test serves
+the image to the emulator via a mocked flasher response. Keep UF2 files outside this repo.
+
+`rsk_emu.d.ts` is written by hand. It must match `tools/emu/web/src/lib.rs`. `Board` has no input for the BOOT button yet.
