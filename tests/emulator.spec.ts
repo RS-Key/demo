@@ -11,8 +11,6 @@ const hooks = (page: Page) => page.evaluate(() => Object.getOwnPropertyNames(nav
 const ready = (page: Page) =>
   page.locator('.board-surface.ready').waitFor({ state: 'attached', timeout: 20000 })
 
-test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }))
-
 test('the emulator loads after a click and gives the requests back after closing', async ({ page }) => {
   const { seen } = await flasher(page)
   const files: string[] = []
@@ -90,7 +88,6 @@ test('the emulator recovers from a failed download and keeps the firmware', asyn
   await expect(retry).toBeHidden()
   // Another tab must not write to the same flash.
   const other = await page.context().newPage()
-  await other.emulateMedia({ reducedMotion: 'reduce' })
   await other.goto('/?release=v0.5.0')
   await expect(live(other).getByText('The emulator is open in another tab.')).toBeVisible({
     timeout: 20000,

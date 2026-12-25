@@ -73,8 +73,11 @@ Test narrow and wide layouts, both themes, keyboard navigation and reduced motio
 The page draws only while the board is visible and moving. Between the pages, `leave`
 and `arrive` in `stage.ts` move the canvas to the title and back. With reduced motion
 `scene.ts` and the model never load. `flat.ts` has the same `Renderer` interface and shows
-`static/assets/board`. A change of the setting replaces one with the other. The [board tests](tests/board.spec.ts) drive the clock themselves and check
-that no frame cuts the board. They use the software renderer, so check a real graphics card too.
+`static/assets/board`. A change of the setting replaces one with the other.
+
+The browser tests ask for reduced motion, because the model is slow without a graphics card.
+One [board test](tests/board.spec.ts) loads the model. No test covers the flight, so after a change
+of the poses or the layout look at the opening and closing board at each width.
 
 The model comes from `design/display-board.blend` in the landing repository.
 [The export script](design/export-board.py) lists the commands. The CSP of the page permits no WebAssembly,

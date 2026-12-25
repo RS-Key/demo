@@ -157,7 +157,7 @@ test('mobile menu, theme, editor and page widths', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Create passkey' })).toBeInViewport()
   await expect(page.getByRole('button', { name: 'Authenticate' })).toBeInViewport()
-  await expect(page.locator('figure, img[src*="board"]')).toHaveCount(0)
+  await expect(page.locator('figure, img[src*="board"]:not(.board-surface img)')).toHaveCount(0)
   await click(page, 'Switch to dark theme')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

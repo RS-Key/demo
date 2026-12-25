@@ -116,7 +116,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
       again,
       button('Close', () => move(false), 'minor'),
     ),
-    el('p', 'board-note', 'Real RS-Key firmware, emulated in your browser. Only the emulation lags.'),
+    el('p', 'board-note', 'Real RS-Key firmware, emulated in your browser.'),
   )
   live.append(panel, ...keys.map((k) => k.node), caption)
   const outline = skeleton()
