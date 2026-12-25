@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+import { emulator } from './device.ts'
 import { editor, host } from './editor.ts'
 import { summary } from './inspector.ts'
 import { closePicker } from './picker.ts'
@@ -20,7 +21,7 @@ export function playground(
   inspect: (op: Operation) => void,
 ) {
   let records = initial
-  const container = el('section', 'wrap tool playground')
+  const container = el('section', 'tool playground')
   const result = el('section', 'outcome')
   result.setAttribute('role', 'status')
   result.tabIndex = -1
@@ -134,7 +135,13 @@ export function playground(
     const wait = el(
       'div',
       'waiting',
-      el('span', '', 'Follow the browser prompt to continue.'),
+      el(
+        'span',
+        '',
+        emulator.active
+          ? 'Approve the request on the RS-Key display.'
+          : 'Follow the browser prompt to continue.',
+      ),
       button('Cancel', cancel, 'minor'),
     )
     wait.setAttribute('role', 'status')
@@ -142,7 +149,8 @@ export function playground(
     const auto = editors.get.auto
     const conditional = req.kind === 'get' && req.mediation === 'conditional'
     if (conditional) bar.append(auto)
-    container.prepend(bar)
+    // Outside the forms, the bar moves nothing. It is also the next stop for the keyboard.
+    container.after(bar)
     controls.disabled = library.disabled = toggle.disabled = true
     let op: Operation
     try {

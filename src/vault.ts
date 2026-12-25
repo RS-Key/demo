@@ -44,10 +44,11 @@ export function vault(
   const erase = async (id?: string) => {
     const label = id
       ? 'Remove this local public key?'
-      : 'Clear saved credentials, used challenges and session data?'
+      : 'Clear saved credentials, used challenges, session data and the emulated key?'
     if (!confirm(label + ' Passkeys on security keys and in password managers remain intact.')) return
     try {
       await remove(id)
+      if (!id) await (await import('./emulator.ts')).erase()
       await reload(!id)
     } catch (e) {
       notice.replaceChildren(errorBox(String(e)))

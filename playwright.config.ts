@@ -11,7 +11,10 @@ export default defineConfig({
     baseURL: 'http://localhost:4822',
     browserName: 'chromium',
     channel: process.env.CHROME_CHANNEL,
-    launchOptions: { args: ['--no-proxy-server'] },
+    // The board needs WebGL, and a test machine may have no graphics card.
+    launchOptions: {
+      args: ['--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    },
   },
   webServer: {
     command: 'node scripts.mjs preview',

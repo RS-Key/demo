@@ -2,6 +2,7 @@
 // Copyright (C) 2026 RS-Key contributors
 
 import { type Dict, object } from './bytes.ts'
+import { emulator } from './device.ts'
 import type { RequestInfo } from './request.ts'
 import { all, insert, reserve, update } from './storage.ts'
 import { type Report, type ResponseData, unpack, verify } from './verify.ts'
@@ -18,6 +19,8 @@ export interface Operation {
   report?: Report
   error?: Problem
   secret?: unknown
+  /** The firmware of the emulated key that got the request. */
+  emulator?: string
 }
 export function explain(err: unknown): Problem {
   const e = err instanceof Error || err instanceof DOMException ? err : new Error(String(err))
@@ -42,6 +45,8 @@ export function explain(err: unknown): Problem {
       causes[e.name] ?? 'Review the request and browser diagnostics. No further cause was reported.',
   }
 }
+/** The emulated key is slower than a real one, and a person must read its display. */
+const EMULATOR_TIMEOUT_MS = 120_000
 let active: AbortController | undefined
 export const busy = () => !!active
 export function cancel() {
@@ -52,10 +57,11 @@ export async function ceremony(req: RequestInfo): Promise<Operation> {
   const controller = new AbortController()
   active = controller
   const signal = controller.signal
+  const emulated = emulator.active
   const op: Operation = { time: new Date().toISOString(), req }
   const timer = setTimeout(
     () => controller.abort(new DOMException('Deadline reached.', 'TimeoutError')),
-    req.timeout,
+    emulated ? Math.max(req.timeout, EMULATOR_TIMEOUT_MS) : req.timeout,
   )
   try {
     if (!globalThis.isSecureContext || !globalThis.PublicKeyCredential || !navigator.credentials)
@@ -97,6 +103,8 @@ export async function ceremony(req: RequestInfo): Promise<Operation> {
   } catch (e) {
     op.error = explain(signal.aborted ? signal.reason : e)
   } finally {
+    // The version is known only after the download.
+    if (emulated) op.emulator = emulator.version
     clearTimeout(timer)
     active = undefined
   }
@@ -117,13 +125,14 @@ export function diagnosticReport(env: Dict, operations: Operation[]) {
   return {
     format: 'rskey-diagnostics-v1',
     environment: env,
-    operations: operations.map(({ req, res, report, error }) => ({
+    operations: operations.map(({ req, res, report, error, emulator }) => ({
       kind: req.kind,
       mediation: req.mediation,
       algorithmsRequested: req.offered,
       verification: req.uv,
       extensionInputs: Object.keys(req.raw.extensions ?? {}),
       extensionOutputs: Object.keys(res?.extensions ?? {}),
+      emulator,
       attachment: res?.attachment,
       returnedAlgorithm: report?.algorithm,
       flags: report?.auth?.flags,
