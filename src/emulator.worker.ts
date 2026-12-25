@@ -43,7 +43,7 @@ const SLICE_MS = 12
 const STEPS = 2000
 // Time the board may owe after a slow spell. The rest is dropped, not raced.
 const DEBT_MS = 100
-const FRAME_MS = 33
+const FRAME_MS = 16
 const DEAD_MS = 500
 // Flash is saved once it has been quiet this long, or after this much writing.
 const QUIET_MS = 400
