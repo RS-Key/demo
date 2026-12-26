@@ -69,6 +69,7 @@ if (mode === 'dev' || mode === 'preview') {
     '.css': 'text/css',
     '.js': 'text/javascript',
     '.html': 'text/html',
+    '.ico': 'image/x-icon',
     '.png': 'image/png',
     '.svg': 'image/svg+xml',
     '.wasm': 'application/wasm',

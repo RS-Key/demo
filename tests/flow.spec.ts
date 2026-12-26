@@ -40,6 +40,18 @@ const download = async (p: Page, name: string) => {
   await click(p, name)
   return JSON.parse(await readFile(await (await next).path(), 'utf8'))
 }
+test('the tab offers a local fallback for browsers without SVG icons', async ({ page, request }) => {
+  await page.goto('/')
+  await expect(page).toHaveTitle('WebAuthn Playground · RS-Key')
+  for (const type of ['image/x-icon', 'image/svg+xml']) {
+    const icon = page.locator(`link[rel="icon"][type="${type}"]`)
+    const href = await icon.evaluate((link: HTMLLinkElement) => link.href)
+    expect(new URL(href).origin).toBe(new URL(page.url()).origin)
+    const response = await request.get(href)
+    expect(response.ok()).toBe(true)
+    expect(response.headers()['content-type']).toContain(type)
+  }
+})
 test('playground, verified assertion, inspector and redacted report', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (err) => errors.push(err.message))
