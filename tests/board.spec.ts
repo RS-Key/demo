@@ -75,6 +75,32 @@ test('the board moves under a press on its body and comes back', async ({ page }
   await expect(home).toBeVisible()
 })
 
+test('the idle board follows motion changes in the playground and inspector', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const model = page.locator('canvas.board-surface.ready')
+  const picture = page.locator('div.board-surface.ready > img:visible')
+  await model.waitFor({ state: 'attached', timeout: 20000 })
+  await rest(page).focus()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(picture).toBeVisible()
+  await expect(rest(page)).toBeFocused()
+  await page.goto('/#inspector')
+  await expect(page.getByRole('heading', { name: 'Inspector', exact: true })).toBeVisible()
+  const dock = page.locator('.board-dock')
+  await expect(dock).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(dock).toBeVisible()
+  await expect(model).toBeVisible({ timeout: 20000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(dock).toHaveCount(0)
+  await expect(page.locator('.board-surface')).toHaveCount(0)
+  await page.goto('/#playground')
+  await expect(picture).toBeVisible()
+  await expect(rest(page)).toBeVisible()
+})
+
 test('reduced motion shows pictures and never loads the model', async ({ page }) => {
   const loaded: string[] = []
   page.on('request', (request) => loaded.push(new URL(request.url()).pathname))

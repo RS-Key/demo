@@ -123,7 +123,9 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   const sticky = el('div', 'board-view', outline.svg, surface, open, live)
   const layout = el('div', 'wrap workbench', el('div', 'board-stage', sticky), content)
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  // Reading matches in an animation frame can consume a pending change in Chromium.
+  let reducedMotion = motion.matches
   let scene: Renderer | undefined
   /** The screens of the board while the emulator is off and on, and the one that the scene has now. */
   let resting: Pixels | undefined
@@ -137,7 +139,8 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   let opened = !!firmware
   /** 0 is at rest and 1 is live. */
   let progress = opened ? 1 : 0
-  /** The title that has the board, while another page than the playground is open. */
+  /** Keep the page title even when reduced motion leaves the board in the playground. */
+  let pageTitle: HTMLElement | undefined
   let title: HTMLElement | undefined
   /** The last pose. The board starts from there when the page changes. */
   let current: Pose | undefined
@@ -240,7 +243,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     return Math.min(box.width / size.width, box.height / size.height)
   }
   function restPose(box: Box): Pose {
-    const seconds = still.matches ? 0 : idle / 1000
+    const seconds = reducedMotion ? 0 : idle / 1000
     const swing = 1 - near
     return {
       x: box.x + box.width / 2,
@@ -268,7 +271,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   /** Moves the springs and tells if the board still moves from a press. */
   function swing(step: number) {
     const all = Object.values(springs)
-    if (still.matches) {
+    if (reducedMotion) {
       hold = 0
       for (const spring of all) spring.at = spring.speed = 0
       return false
@@ -346,13 +349,13 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     if (revealed && moving > 0) idle += step * ease(Math.min(1, moving / START_MS))
     const target = opened ? 1 : 0
     if (progress !== target) {
-      const way = still.matches ? 1 : step / FLIGHT_MS
+      const way = reducedMotion ? 1 : step / FLIGHT_MS
       progress = opened ? Math.min(1, progress + way) : Math.max(0, progress - way)
       if (progress === target) mark()
     }
     const swinging = swing(step)
     const wish = hovered && (!opened || title) ? 1 : 0
-    near = still.matches ? wish : mix(near, wish, 1 - Math.exp(-step / 140))
+    near = reducedMotion ? wish : mix(near, wish, 1 - Math.exp(-step / 140))
     // In the middle of the flight the visitor sees the back of the board.
     const picture = progress < 0.5 ? resting : running
     if (picture && picture !== front) {
@@ -379,7 +382,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
       progress !== target ||
       swinging ||
       travel < 1 ||
-      ((!opened || title) && !still.matches) ||
+      ((!opened || title) && !reducedMotion) ||
       Math.abs(near - wish) > 0.01
     )
       request()
@@ -438,7 +441,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     if (next) live.focus({ preventScroll: true })
     else open.focus({ preventScroll: true })
     if (next && sticky.getBoundingClientRect().top < 0)
-      sticky.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' })
+      sticky.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' })
     request()
   }
 
@@ -448,15 +451,16 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     // Without a frame since the last change, the pose still belongs to the page before it.
     if (leaving) return
     seen =
-      current && revealed && visible && !still.matches
+      current && revealed && visible && !reducedMotion
         ? { ...current, x: current.x + at.left, y: current.y + at.top }
         : undefined
   }
   /** Puts the board next to the title of a page, or back into the playground. */
   function arrive(next?: HTMLElement) {
+    pageTitle = next
     if (layout.dataset.board === 'none') return
     // The motion between the pages is only for people who do not ask for less of it.
-    const place = still.matches ? undefined : next
+    const place = reducedMotion ? undefined : next
     const moved = !title !== !place
     title?.classList.remove('docked')
     title = place
@@ -510,7 +514,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   }
   /** The board gives way under a press on its body. The screen and the buttons have their own response. */
   function nudge(e: PointerEvent) {
-    if (e.button || !e.isPrimary || !opened || progress !== 1 || still.matches) return
+    if (e.button || !e.isPrimary || !opened || progress !== 1 || reducedMotion) return
     const box = sticky.getBoundingClientRect()
     const at = scene?.hit(e.clientX - box.left, e.clientY - box.top)
     if (!at) return
@@ -575,7 +579,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   /** Loads the model, or only its pictures when the user asks for less motion. */
   async function start() {
     const turn = ++starts
-    const next = el(still.matches ? 'div' : 'canvas', 'board-surface')
+    const next = el(reducedMotion ? 'div' : 'canvas', 'board-surface')
     next.setAttribute('aria-hidden', 'true')
     let made: Renderer
     if (next instanceof HTMLCanvasElement) {
@@ -601,15 +605,21 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     request()
   }
   function begin() {
-    if (!still.matches && !canDraw()) return fail()
+    reducedMotion = motion.matches
+    if (!reducedMotion && !canDraw()) return fail()
+    if (reducedMotion) {
+      travel = 1
+      seen = leaving = undefined
+    }
     mark()
+    if (pageTitle) arrive(pageTitle)
     const turn = starts + 1
     start().catch(() => {
       if (turn === starts) fail()
     })
   }
   mark()
-  if (!still.matches && !canDraw()) fail()
+  if (!reducedMotion && !canDraw()) fail()
   const sizes = new ResizeObserver(request)
   sizes.observe(sticky)
   sizes.observe(caption)
@@ -629,7 +639,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   const load = () => {
     begin()
     if (opened && layout.dataset.board !== 'none') turnOn()
-    still.addEventListener('change', begin)
+    motion.addEventListener('change', begin)
   }
   if (document.readyState === 'complete') load()
   else window.addEventListener('load', load, { once: true })
