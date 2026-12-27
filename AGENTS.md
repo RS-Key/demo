@@ -23,8 +23,47 @@ the port. Rebuild with `npm run build` and refresh after edits. Reload clears ev
 | Emulator or firmware download | [emulator.ts](src/emulator.ts), [emulator.worker.ts](src/emulator.worker.ts), [firmware.ts](src/firmware.ts), [hooks.ts](src/hooks.ts) | Nothing loads before a click, native calls after closing, `LIVE_FIRMWARE=1` test |
 | Event history, diagnostics or exports | [history.ts](src/history.ts), [inspector.ts](src/inspector.ts), [compat.ts](src/compat.ts) | Selected operation, redaction and downloaded JSON |
 
+## Working discipline
+
+- **Define the observable result.** Trace the public entry point to its owner
+  and callers. State assumptions that affect the outcome. Resolve ambiguity
+  about compatibility, data loss or permissions before changing behavior.
+- **Keep the diff surgical.** Check the working tree first. Preserve unrelated
+  edits. Separate refactoring from behavior changes. For a shared contract,
+  check every reader and writer, including older persisted data.
+- **Prove the fix.** Start with the smallest failing case through the affected
+  interface. Read the assertion and confirm it fails for the reported reason.
+  Keep a regression test that fails if the fix is removed. For a new guard,
+  pass a deliberately bad input through the command or CI step that calls it.
+- **Report evidence.** Match the relevant CI checks. Give the commands, results
+  and untested cases. Distinguish a build from a runtime test. Keep changes
+  local unless the maintainer explicitly requests a commit, push or release.
+
+## Code style
+
+- **KISS and YAGNI.** Use the smallest change that covers the whole contract,
+  including errors, cancellation and cleanup. Use existing idioms. Add a
+  configuration option or abstraction only when a current caller needs it.
+- **DRY.** Give each shared rule, limit and status mapping one owner. Use
+  domain names and units for constants. Derive expected test values
+  from the contract so the same bug cannot change both sides of a test.
+- **Model state explicitly.** Use typed values for decisions. Translate them
+  into labels and colors at the UI boundary. Test invalid transitions and
+  late replies when an operation can be cancelled or retried.
+- **Make effects visible.** Keep parsing, validation and formatting free of
+  writes and network calls. Name operations that change state. Preserve the
+  cause of an error and test any intentional fallback.
+- **Keep modules focused.** Put a new editor, codec or screen beside its
+  peers. Explain a constraint or design decision in at most three lines
+  per comment. Move longer explanations into the relevant guide.
+- **Justify dependencies.** Check the license, build hooks and lockfile impact.
+  Preserve attribution and follow nearby SPDX headers for new source files.
+
 ## Keep the trust boundary visible
 
+- Keep the form, JSON editor and submitted WebAuthn request in sync. Cover
+  one change in the editor followed by a cancelled operation. Check both the
+  next submitted request and what the event export reveals.
 - Use disposable accounts. Leave PIN entry and user verification to the browser and
   authenticator. The app has no server session, hardware bridge or authority to grant access.
 - Keep the page self-contained. Preserve the CSP in `index.html`, including
