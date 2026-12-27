@@ -215,8 +215,9 @@ git config --local core.hooksPath .githooks
 git hook run pre-commit
 ```
 
-The [hook](.githooks/pre-commit) runs Betterleaks, Git whitespace checks and Biome
-on the staged snapshot. It works offline and leaves unstaged edits alone.
+The [hook](.githooks/pre-commit) runs Betterleaks, Git whitespace checks,
+Biome, TypeScript and the Node unit tests on the staged snapshot. It uses
+the installed dependencies and leaves unstaged edits alone.
 
 On pull requests, before publishing and every Monday at 04:37 UTC,
 [repository checks](.github/workflows/security.yml) scan Git history and run

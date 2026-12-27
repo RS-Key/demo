@@ -25,5 +25,13 @@ git checkout-index --all --prefix="$snapshot/"
 unset BETTERLEAKS_VALIDATE BETTERLEAKS_ANALYZE
 betterleaks fs --no-banner --redact=100 --no-allow-signatures "$snapshot"
 git diff --cached --check
+if [ ! -d node_modules ]; then
+  echo "Run npm ci --ignore-scripts before committing." >&2
+  exit 1
+fi
+ln -s "$PWD/node_modules" "$snapshot/node_modules"
+export npm_config_offline=true npm_config_update_notifier=false
 cd "$snapshot"
 biome lint --error-on-warnings .
+npm run typecheck
+npm test
