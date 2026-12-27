@@ -11,6 +11,7 @@ import { label } from './algorithms.ts'
 import {
   actions,
   button,
+  checkNotice,
   code,
   details,
   el,
@@ -186,7 +187,8 @@ export function summary(op: Operation, playgroundActions?: HTMLElement) {
       )
   }
   if (error) {
-    box.append(errorBox(error.name + ' · ' + error.message), note(error.explanation))
+    const tone = result === 'Cancelled' ? 'warning' : 'error'
+    box.append(errorBox(error.name + ' · ' + error.message, tone), note(error.explanation))
     if (playgroundActions) box.append(details('Request parameters', recordView(req.raw)))
   }
   if (r?.auth && res) {
@@ -339,7 +341,8 @@ export function overview(op: Operation) {
     (c) => c.status === 'Failed' || c.status === 'Unsupported' || c.status === 'Warning',
   )
   if (first) {
-    section.prepend(el('p', 'warn', first.name + ' · ' + (first.detail || first.status)))
+    const tone = first.status === 'Failed' ? 'error' : 'warning'
+    section.prepend(checkNotice(first.name + ' · ' + (first.detail || first.status), tone))
   }
   const checks = el('div', 'stack', el('h3', '', 'Verification checks'), verification(report))
   return el('div', 'split', section, checks)

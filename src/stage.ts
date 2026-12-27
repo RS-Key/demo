@@ -178,6 +178,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   }
   function tell({ phase, version: name, text, part }: Status) {
     version.textContent = name
+    message.dataset.phase = phase
     // Screen readers read this line again after each change.
     if (message.textContent !== text) message.textContent = text
     again.hidden = phase !== 'failed'

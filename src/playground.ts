@@ -193,7 +193,7 @@ export function playground(
         const req = restore(section, host)
         expand(true)
         editors[req.kind].load(req)
-        notice('Shared settings loaded. Review the examples before submitting.')
+        notice('Shared settings loaded. Review the examples before submitting.', 'info')
       } catch {
         notice('Invalid settings link. Nothing was loaded.')
       }

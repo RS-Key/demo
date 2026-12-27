@@ -151,6 +151,7 @@ async function start() {
   else if (/^[\d.]+$/.test(location.hostname))
     notice(
       'For local WebAuthn, open http://localhost:' + location.port + '/ instead of the numeric IP address.',
+      'warning',
     )
   workspace = playground(records, record, showInspector)
   board = stage(workspace.container, requested(location.search), () => go('playground'))

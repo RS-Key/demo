@@ -76,9 +76,18 @@ export const actions = (...nodes: Child[]) => el('div', 'actions', ...nodes)
 export const note = (s: string) => el('p', 'muted', s)
 export const headline = (s: string) => el('div', 'eyebrow', icon('arcs'), s)
 export const shorten = (s: string) => (s.length > 22 ? s.slice(0, 12) + '…' + s.slice(-6) : s)
-export function notice(s: string) {
-  const n = document.querySelector('#notice') as HTMLElement
-  n.textContent = s
+type Tone = 'info' | 'warning' | 'error'
+function feedback(box: HTMLElement, message: string, tone: Tone) {
+  box.dataset.tone = tone
+  box.textContent = message
+  if (message) box.prepend(icon(tone === 'info' ? 'info' : 'state-' + tone))
+  return box
+}
+export function notice(message: string, tone: Tone = 'error') {
+  feedback(document.querySelector('#notice') as HTMLElement, message, tone)
+}
+export function checkNotice(message: string, tone: 'warning' | 'error') {
+  return feedback(el('p', 'warn check-notice'), message, tone)
 }
 export function copy(value: () => string, name = 'Copy') {
   const b = button(
@@ -91,7 +100,7 @@ export function copy(value: () => string, name = 'Copy') {
           b.textContent = name
         }, 1400)
       } catch {
-        notice('Clipboard unavailable. Select the text and copy it manually.')
+        notice('Clipboard unavailable. Select the text and copy it manually.', 'warning')
       }
     },
     'minor',
@@ -139,8 +148,8 @@ export function recordView(value: unknown) {
   const str = json(value)
   return el('div', '', actions(copy(() => str, 'Copy JSON')), code(str))
 }
-export function errorBox(message: string) {
-  const box = el('p', 'error', message)
+export function errorBox(message: string, tone: 'warning' | 'error' = 'error') {
+  const box = feedback(el('p', 'error'), message, tone)
   box.setAttribute('role', 'alert')
   return box
 }

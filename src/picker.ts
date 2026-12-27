@@ -65,6 +65,7 @@ export function picker(name: string, choices: Choice[], current: string, help?: 
     trigger.removeAttribute('aria-activedescendant')
     document.removeEventListener('pointerdown', outside, true)
     document.removeEventListener('focusin', outside, true)
+    window.removeEventListener('resize', position)
     dismiss = undefined
     prefix = ''
   }
@@ -78,14 +79,24 @@ export function picker(name: string, choices: Choice[], current: string, help?: 
     if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
   }
+  function position() {
+    const rect = trigger.getBoundingClientRect()
+    const above = rect.top
+    const below = innerHeight - rect.bottom
+    // Allow for the gap at the trigger and a little space at the viewport edge.
+    const inset = 14
+    const upward = below < list.scrollHeight + inset && above > below
+    list.classList.toggle('above', upward)
+    list.style.setProperty('--room', Math.max(0, (upward ? above : below) - inset) + 'px')
+  }
   function open() {
     if (!list.hidden || !items.length) return
     closePicker()
     dismiss = close
     trigger.focus({ preventScroll: true })
-    const rect = trigger.getBoundingClientRect()
-    list.classList.toggle('above', innerHeight - rect.bottom < 248 && rect.top > innerHeight - rect.bottom)
     list.hidden = false
+    position()
+    window.addEventListener('resize', position)
     trigger.setAttribute('aria-expanded', 'true')
     highlight(selected)
     document.addEventListener('pointerdown', outside, true)
