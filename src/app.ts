@@ -66,15 +66,33 @@ function record(op: Operation | null) {
   }
   if (page === 'inspector') render()
 }
+const navLine = el('span', 'nav-line')
+function markPage() {
+  const link = nav.querySelector(`a[href="#${page}"]`)
+  if (!link || link === navLine.parentElement) return
+  const from = navLine.getBoundingClientRect()
+  navLine.parentElement?.removeAttribute('aria-current')
+  for (const animation of navLine.getAnimations()) animation.cancel()
+  link.setAttribute('aria-current', 'page')
+  link.append(navLine)
+  if (!from.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const to = navLine.getBoundingClientRect()
+  if (!to.width) return
+  navLine.animate(
+    [
+      { transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})` },
+      { transform: 'none' },
+    ],
+    { duration: 230, easing: 'cubic-bezier(.22, .75, .25, 1)' },
+  )
+}
+
 function render() {
   board.leave()
   main.replaceChildren()
   const name = page[0].toUpperCase() + page.slice(1)
   document.title = (page === 'playground' ? '' : name + ' · ') + 'WebAuthn Playground · RS-Key'
-  for (const a of nav.querySelectorAll('a')) {
-    if (a.hash === '#' + page) a.setAttribute('aria-current', 'page')
-    else a.removeAttribute('aria-current')
-  }
+  markPage()
   if (page === 'playground') {
     main.append(board.layout)
     board.arrive()

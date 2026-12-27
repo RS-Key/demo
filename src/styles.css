@@ -247,6 +247,19 @@ svg {
   border-radius: 8px;
   color: var(--text);
 }
+/* The diagonal of the viewport is 141.42% of the reference radius for circle(). */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: reveal-theme 460ms cubic-bezier(.25, .65, .25, 1) both;
+}
+@keyframes reveal-theme {
+  from { clip-path: circle(0 at var(--theme-origin)) }
+  to { clip-path: circle(142% at var(--theme-origin)) }
+}
+
 .theme-toggle:hover {
   background: var(--control-hover);
   color: var(--ink);
@@ -303,8 +316,9 @@ main {
 #navigation a[aria-current] {
   color: var(--action);
 }
-#navigation a[aria-current]::after {
-  content: "";
+.nav-line {
+  transform-origin: left;
+  pointer-events: none;
   position: absolute;
   bottom: -20px;
   inset-inline: 0;
@@ -706,7 +720,11 @@ footer .links {
     border-block: 1px solid var(--line);
     box-shadow: 0 12px 18px var(--shadow);
   }
-  #navigation a[aria-current]::after {
+  #navigation a[aria-current] {
+    text-decoration: underline 2px;
+    text-underline-offset: 7px;
+  }
+  .nav-line {
     display: none;
   }
   .bar:has(.menu[aria-expanded="false"]) #navigation {

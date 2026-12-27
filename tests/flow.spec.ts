@@ -166,6 +166,21 @@ test('the bar of a pending request does not cover the open board', async ({ page
     expect(bar.x + bar.width, String(width)).toBeLessThanOrEqual(board.x)
   }
 })
+test('the header follows hash navigation, history and reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#inspector')
+  const active = page.locator('#navigation a[aria-current="page"]')
+  await expect(active).toHaveText('Inspector')
+  await expect(active.locator('.nav-line')).toBeVisible()
+  await active.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(active).toHaveText('Compatibility')
+  await expect(active.locator('.nav-line')).toBeVisible()
+  expect(await active.locator('.nav-line').evaluate((line) => line.getAnimations().length)).toBe(0)
+  await page.goBack()
+  await expect(active).toHaveText('Inspector')
+})
+
 test('mobile menu, theme, editor and page widths', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

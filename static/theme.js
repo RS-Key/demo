@@ -28,8 +28,14 @@ systemTheme.addEventListener('change', applyTheme)
 document.addEventListener('DOMContentLoaded', () => {
   const toggle = document.querySelector('.theme-toggle')
   toggle.addEventListener('click', () => {
-    preference = root.dataset.theme === 'dark' ? 'light' : 'dark'
-    applyTheme()
+    preference = (preference ?? root.dataset.theme) === 'dark' ? 'light' : 'dark'
+    if (document.startViewTransition && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const box = toggle.getBoundingClientRect()
+      root.style.setProperty('--theme-origin', `${box.left + box.width / 2}px ${box.top + box.height / 2}px`)
+      document.startViewTransition(applyTheme)
+    } else {
+      applyTheme()
+    }
     try {
       localStorage.setItem(themeKey, preference)
     } catch {

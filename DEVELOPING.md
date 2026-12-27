@@ -108,7 +108,9 @@ Keep both steps in [Playground](src/playground.ts) visible together. Each [edito
 owns its options and draft JSON. Navigation preserves both instances. Keep the [picker](src/picker.ts)
 trigger separate from its list so that choosing an option closes the list exactly once.
 After registration, select the new credential and focus the sign-in action.
-Test narrow and wide layouts, both themes, keyboard navigation and reduced motion.
+Keep the header line inside the active route link so it follows font and width changes.
+Only manual theme changes animate. Test narrow and wide layouts, both themes, keyboard
+navigation and reduced motion.
 
 ## Touchscreen board
 
