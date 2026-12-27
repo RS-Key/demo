@@ -49,7 +49,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* The desktop emulator defines these colors in RS-Key tools/emu/src/app/ui/style.rs. */
+/* The desktop emulator defines these colors in rsk-emu/src/app/ui/style.rs. */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --surface: #1b1c1c;

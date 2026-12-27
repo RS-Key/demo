@@ -162,20 +162,27 @@ the headers of its own file. So the page keeps `connect-src 'none'` and needs no
 `'wasm-unsafe-eval'`. If the host starts to send a CSP header, the worker needs
 `'wasm-unsafe-eval'` and `connect-src 'self' https://rskey.fob.wtf https://rskey-assets.cofob.dev`.
 
-The bundled emulator comes from [this RS-Key revision](https://github.com/TheMaxMur/RS-Key/tree/4cc5246021f4e762cd1d32f2e4fe518d64d9372c/tools/emu/web).
-Its WebAssembly host provides CTAP trace events and handles WebAuthn extensions.
-Rebuild the checked-in pair together, starting in this repo.
+The [browser emulator](https://github.com/RS-Key/rsk-emu/tree/b3e06580609954e62b12a68e27dd333886ab46fd/web)
+uses the firmware libraries pinned by `web/Cargo.lock`. To rebuild both files,
+start in the demo checkout. Install Rust 1.99.1 with the `wasm32-unknown-unknown`
+target, `wasm-bindgen-cli` 0.2.129 and Binaryen 133 (`wasm-opt`).
 
 ```sh
+set -eu
 demo=$PWD
-git init ../rskey-web-source
-cd ../rskey-web-source
-revision=4cc5246021f4e762cd1d32f2e4fe518d64d9372c
-git fetch --depth=1 https://github.com/TheMaxMur/RS-Key.git "$revision"
-git checkout --detach "$revision"
-nix develop .#web -c cargo test --locked --manifest-path tools/emu/web/Cargo.toml --target "$(nix develop .#web -c rustc -vV | sed -n 's/^host: //p')"
-nix develop .#web -c ./scripts/build-web.sh
+src=$(mktemp -d)
+git init "$src"
+cd "$src"
+git fetch --depth=1 https://github.com/RS-Key/rsk-emu.git b3e06580609954e62b12a68e27dd333886ab46fd
+git checkout --detach b3e06580609954e62b12a68e27dd333886ab46fd
+cargo test --locked --manifest-path web/Cargo.toml
+node --test web/test/*.test.mjs
+cargo emu web
+cmp target/web/bootrom.bin "$demo/src/wasm/bootrom.bin"
+cmp target/web/bootrom-LICENSE.txt "$demo/src/wasm/bootrom-LICENSE.txt"
 cp target/web/rsk_emu.js target/web/rsk_emu_bg.wasm "$demo/src/wasm/"
+cd "$demo"
+npm run check
 ```
 
 The boot ROM and its license are unchanged. Trace packets come from the host link, before
@@ -190,4 +197,4 @@ release. For the separate composite test also set `COMPOSITE_UF2` to an absolute
 display build with `display,composite-pqc,pqc-self-attestation,advertise-pqc`. The test serves
 the image to the emulator via a mocked flasher response. Keep UF2 files outside this repo.
 
-`rsk_emu.d.ts` is written by hand. It must match `tools/emu/web/src/lib.rs`. `Board` has no input for the BOOT button yet.
+`rsk_emu.d.ts` is written by hand. It must match `web/src/lib.rs` in `rsk-emu`. `Board` has no input for the BOOT button yet.

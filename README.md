@@ -4,7 +4,7 @@
 # RS-Key WebAuthn Playground
 
 A browser tool for creating test passkeys, verifying assertions and inspecting WebAuthn messages.
-Use a platform authenticator, a phone or a compatible security key. An [RS-Key emulator](https://github.com/TheMaxMur/RS-Key/tree/main/tools/emu)
+Use a platform authenticator, a phone or a compatible security key. An [RS-Key emulator](https://github.com/RS-Key/rsk-emu)
 attached to the OS as a USB device follows the same browser flow. The site has no USB bridge.
 
 ## Try it locally
@@ -123,7 +123,7 @@ An import never writes credentials, reserves challenges or updates counters. Sel
 
 **AAGUID Explorer** in Compatibility and **Inspector → Cryptography** searches a local display cache
 from [FIDO Convenience MDS](https://fidoalliance.org/specs/mds/fido-convenience-metadata-service-v1.0-ps-20250521.html).
-An unnamed entry is searchable by ID. The RS-Key identifier is [self-published](https://github.com/TheMaxMur/RS-Key/tree/dev/metadata).
+An unnamed entry is searchable by ID. The RS-Key identifier is [self-published](https://github.com/RS-Key/RS-Key/tree/dev/metadata).
 A matching AAGUID does not authenticate a device. For details, review the [FIDO terms](https://fidoalliance.org/metadata/metadata-legal-terms/),
 then choose or drop the latest signed MDS BLOB and both current GlobalSign CRLs. Remove
 individual files with the adjacent close buttons before verifying. The optional
