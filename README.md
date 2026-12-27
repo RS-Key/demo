@@ -123,7 +123,7 @@ An import never writes credentials, reserves challenges or updates counters. Sel
 
 **AAGUID Explorer** in Compatibility and **Inspector → Cryptography** searches a local display cache
 from [FIDO Convenience MDS](https://fidoalliance.org/specs/mds/fido-convenience-metadata-service-v1.0-ps-20250521.html).
-An unnamed entry is searchable by ID. The RS-Key identifier is [self-published](https://github.com/TheMaxMur/RS-Key/tree/develop/metadata).
+An unnamed entry is searchable by ID. The RS-Key identifier is [self-published](https://github.com/TheMaxMur/RS-Key/tree/dev/metadata).
 A matching AAGUID does not authenticate a device. For details, review the [FIDO terms](https://fidoalliance.org/metadata/metadata-legal-terms/),
 then choose or drop the latest signed MDS BLOB and both current GlobalSign CRLs. Remove
 individual files with the adjacent close buttons before verifying. The optional
