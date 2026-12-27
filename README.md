@@ -195,8 +195,9 @@ npx playwright install chromium
 npm run check
 ```
 
-`npm run check` runs Biome, strict TypeScript, unit and protocol tests, the production build
-and Chromium integration tests. To use an installed Chrome, run `CHROME_CHANNEL=chrome npm run check`.
+`npm run check:source` runs Biome, strict TypeScript and the unit and protocol tests
+in parallel. `npm run check` also builds the site and runs Chromium integration tests
+once those checks pass. To use an installed Chrome, run `CHROME_CHANNEL=chrome npm run check`.
 Playwright serves the build on localhost:4822. Its CDP virtual authenticator exercises
 registration, assertions, local persistence, PRF, largeBlob, cancellation and exports.
 The emulator tests use an empty firmware image and no network. To test the released firmware, run
