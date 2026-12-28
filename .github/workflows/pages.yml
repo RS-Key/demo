@@ -35,9 +35,22 @@ jobs:
       - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Check the Pages upload
+        working-directory: dist
+        run: |
+          test -f .well-known/security.txt
+          grep -Fxq 'Canonical: https://demo.rskey.dev/.well-known/security.txt' .well-known/security.txt
+          # The uploader follows symlinks and includes all hidden paths when enabled.
+          unexpected=$(find . -mindepth 1 \( -type l -o -path '*/.*' \
+            ! -path './.well-known' ! -path './.well-known/security.txt' ! -path './.nojekyll' \) -print -quit)
+          if [ -n "$unexpected" ]; then
+            echo "Unexpected hidden path or symlink in the Pages upload" >&2
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
+          include-hidden-files: true
 
   deploy:
     needs: package
