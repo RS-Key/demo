@@ -3,6 +3,7 @@
 
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { BOOTLOADER, flasher } from './flasher.ts'
 async function key(page: Page, automatic = true) {
   const session = await page.context().newCDPSession(page)
   await session.send('WebAuthn.enable')
@@ -146,6 +147,46 @@ test('the bar of a pending request moves nothing on the page', async ({ page }) 
     await click(page, 'Cancel')
     await expect(bar).toHaveCount(0)
   }
+})
+test('the board keeps the firmware splash through download and startup', async ({ page }) => {
+  await flasher(page)
+  let resume!: () => void
+  const pause = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.context().route('https://flash.rskey.dev/api/releases', async (route) => {
+    await pause
+    await route.fallback()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await page.locator('.board-surface.ready').waitFor({ state: 'attached' })
+  await page.locator('.board-rest').click()
+  // First lit frame of the v0.5.2 display firmware, before the board scales it.
+  const splash = '2935ee914b48fc35e7bd678d91a81966c867ebc97c3afe4bfa2b97ae21cbd078'
+  const screen = () =>
+    page.locator('.board-surface > canvas').evaluate(async (panel: HTMLCanvasElement) => {
+      const canvas = new OffscreenCanvas(240, 320)
+      const context = canvas.getContext('2d')
+      if (!context) throw Error('Missing canvas context')
+      context.imageSmoothingEnabled = false
+      context.drawImage(panel, 0, 0, 240, 320)
+      const pixels = context.getImageData(0, 0, 240, 320).data
+      const hash = await crypto.subtle.digest('SHA-256', pixels)
+      return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    })
+  const download = page.getByRole('progressbar', { name: 'Firmware download' })
+  try {
+    await expect(page.getByText('Downloading firmware…')).toBeVisible()
+    await expect(download).toBeVisible()
+    await expect.poll(screen).toBe(splash)
+  } finally {
+    resume()
+  }
+  await expect(page.getByText(BOOTLOADER)).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText('v0.5.1', { exact: true })).toBeVisible()
+  await expect(download).toBeHidden()
+  expect(await screen()).toBe(splash)
 })
 test('the bar of a pending request does not cover the open board', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

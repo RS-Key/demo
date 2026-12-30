@@ -6,7 +6,7 @@ import { flatBoard } from './flat.ts'
 import { outlines } from './outline.ts'
 import { LIVE, REST } from './pose.ts'
 import type { Box, Pose, Renderer } from './scene.ts'
-import { loadingScreen, type Pixels, restScreen } from './screens.ts'
+import { type Pixels, screen } from './screens.ts'
 import { button, el } from './ui.ts'
 
 const FLIGHT_MS = 1100
@@ -103,6 +103,8 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     return { key, node: b }
   })
   const version = el('span', 'mono')
+  const download = el('progress')
+  download.setAttribute('aria-label', 'Firmware download')
   const message = el('span')
   message.setAttribute('role', 'status')
   const again = button('Retry', () => turnOn(), 'minor')
@@ -112,7 +114,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     el(
       'div',
       'board-status',
-      el('p', '', version, message),
+      el('p', '', version, message, download),
       again,
       button('Close', () => move(false), 'minor'),
     ),
@@ -129,6 +131,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   let scene: Renderer | undefined
   /** The screens of the board while the emulator is off and on, and the one that the scene has now. */
   let resting: Pixels | undefined
+  let splash: Pixels | undefined
   let running: Pixels | undefined
   let front: Pixels | undefined
   /** Counts the starts, so that a late one does not replace a newer one. */
@@ -187,12 +190,14 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     again.hidden = phase !== 'failed'
     panel.setAttribute('aria-label', 'Screen: ' + (phase === 'running' ? 'RS-Key' : text))
     if (phase === 'asking') sticky.scrollIntoView({ block: 'nearest' })
-    if (phase === 'loading' || phase === 'starting') running = loadingScreen(name, part)
+    download.hidden = part === undefined
+    if (part !== undefined) download.value = part
     request()
   }
   /** Loads and starts the emulator. From here the passkey requests of the page go to it. */
   async function turnOn() {
     turnOff()
+    running = undefined
     const run = runs
     const name = firmware ? firmwareName(firmware) : ''
     tell({ phase: 'loading', version: name, text: 'Downloading firmware…', part: 0 })
@@ -357,7 +362,7 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     const wish = hovered && (!opened || title) ? 1 : 0
     near = reducedMotion ? wish : mix(near, wish, 1 - Math.exp(-step / 140))
     // In the middle of the flight the visitor sees the back of the board.
-    const picture = progress < 0.5 ? resting : running
+    const picture = progress < 0.5 ? resting : (running ?? splash)
     if (picture && picture !== front) {
       scene.show(picture)
       front = picture
@@ -579,6 +584,8 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
   /** Loads the model, or only its pictures when the user asks for less motion. */
   async function start() {
     const turn = ++starts
+    if (!resting) [resting, splash] = await Promise.all([screen('home'), screen('splash')])
+    if (turn !== starts) return
     const next = el(reducedMotion ? 'div' : 'canvas', 'board-surface')
     next.setAttribute('aria-hidden', 'true')
     let made: Renderer
@@ -599,8 +606,6 @@ export function stage(content: HTMLElement, firmware: Firmware | undefined, goHo
     warm = false
     scene.theme(isDark())
     front = undefined
-    resting ??= await restScreen()
-    if (turn !== starts) return
     mark()
     request()
   }

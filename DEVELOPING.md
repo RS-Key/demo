@@ -128,6 +128,11 @@ and `arrive` in `stage.ts` move the canvas to the title and back. With reduced m
 `scene.ts` and the model never load. `flat.ts` has the same `Renderer` interface and shows
 `static/assets/board`. A change of the setting replaces one with the other.
 
+The board shows `static/assets/home.png` at rest. It switches to `static/assets/splash.png`
+as it turns over and keeps it until the firmware draws its first lit frame.
+The splash is that frame from the v0.5.2 display firmware, captured at 240 × 320 before scaling.
+The download progress and version stay below the board.
+
 The browser tests ask for reduced motion, because the model is slow without a graphics card.
 One [board test](tests/board.spec.ts) loads the model. No test covers the flight, so after a change
 of the poses or the layout look at the opening and closing board at each width.

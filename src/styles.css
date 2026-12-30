@@ -1587,7 +1587,17 @@ footer .links {
   gap: 16px;
 }
 .board-status p {
+  position: relative;
   flex: 1;
+  overflow-wrap: anywhere;
+}
+.board-status progress {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  accent-color: var(--action);
 }
 :root[data-theme="light"] .board-status [data-phase="failed"] {
   color: var(--danger);
