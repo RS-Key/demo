@@ -160,7 +160,7 @@ least two minutes, because the emulated key is slow. Verification is the same fo
 The CSP in `index.html` does not apply to the worker, because a worker takes its policy from
 the headers of its own file. So the page keeps `connect-src 'none'` and needs no
 `'wasm-unsafe-eval'`. If the host starts to send a CSP header, the worker needs
-`'wasm-unsafe-eval'` and `connect-src 'self' https://rskey.fob.wtf https://rskey-assets.cofob.dev`.
+`'wasm-unsafe-eval'` and `connect-src 'self' https://flash.rskey.dev https://rskey.fob.wtf https://rskey-assets.cofob.dev`.
 
 The [browser emulator](https://github.com/RS-Key/rsk-emu/tree/b3e06580609954e62b12a68e27dd333886ab46fd/web)
 uses the firmware libraries pinned by `web/Cargo.lock`. To rebuild both files,

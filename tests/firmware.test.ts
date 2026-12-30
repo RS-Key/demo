@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { zstdCompressSync } from 'node:zlib'
 import { hex, sha256, utf } from '../src/bytes.ts'
-import { download, fromBuild, fromReleases, type Image, runs, unpack } from '../src/firmware.ts'
+import { download, fromBuild, fromReleases, type Image, locate, runs, unpack } from '../src/firmware.ts'
 
 const hash = 'ab'.repeat(32)
 const release = (tag: string, extra = {}, file = {}) => ({
@@ -32,13 +32,29 @@ test('the newest stable release with a display image is the default', () => {
   assert.equal(latest.size, 20)
   assert.equal(
     latest.url,
-    `https://rskey.fob.wtf/api/assets/2?tag=v0.5.0&name=rs-key-v0.5.0-display.uf2&sha256=${hash}&size=20`,
+    `https://flash.rskey.dev/api/assets/2?tag=v0.5.0&name=rs-key-v0.5.0-display.uf2&sha256=${hash}&size=20`,
   )
   assert.equal(fromReleases(list, 'v0.4.11').version, 'v0.4.11')
   assert.equal(fromReleases(list, 'v0.7.0-rc.1').version, 'v0.7.0-rc.1')
   assert.throws(() => fromReleases(list, 'v0.6.0'), /no firmware for this display/)
   assert.throws(() => fromReleases({ releases: [release('v0.4.10')] }), /No release/)
   assert.throws(() => fromReleases(list, 'v0.4.10'), /needs v0.4.11/)
+})
+
+test('release and preview requests go to their respective hosts', async (t) => {
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url)
+    return Response.json(url.endsWith('/releases')
+      ? { releases: [release('v0.5.2')] }
+      : { assets: [{ id: 8, variant: 'display', size: 20, sha256: hash }] })
+  })
+  const { signal } = new AbortController()
+  const latest = await locate(undefined, signal)
+  const preview = await locate({ source: 'preview', id: '12:1' }, signal)
+  assert.deepEqual(calls, ['https://flash.rskey.dev/api/releases', 'https://rskey.fob.wtf/api/previews/12%3A1'])
+  assert.equal(new URL(latest.url).origin, 'https://flash.rskey.dev')
+  assert.equal(new URL(preview.url).origin, 'https://rskey.fob.wtf')
 })
 
 test('releases before v0.4.11 do not run', () => {

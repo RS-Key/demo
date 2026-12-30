@@ -5,8 +5,8 @@ import { Decompress } from 'fzstd'
 import { type Bytes, check, hex, object, sha256 } from './bytes.ts'
 import type { Firmware } from './device.ts'
 
-/** The API of the web flasher. It redirects a download to its file storage. */
-const API = 'https://rskey.fob.wtf/api/'
+const RELEASES = 'https://flash.rskey.dev/api/'
+const PREVIEWS = 'https://rskey.fob.wtf/api/'
 const VARIANTS = ['display', 'board-waveshare-touch-lcd']
 /** Earlier firmware never draws on the emulated panel. */
 const OLDEST = [0, 4, 11]
@@ -58,7 +58,7 @@ export function fromReleases(manifest: unknown, tag?: string): Image {
     const { size, sha256 } = file(asset, MAX_IMAGE)
     check(Number.isSafeInteger(asset.id), 'The firmware list has an invalid file.')
     const query = new URLSearchParams({ tag: release.tag, name, sha256, size: String(size) })
-    return { version: release.tag, size, sha256, url: `${API}assets/${asset.id}?${query}` }
+    return { version: release.tag, size, sha256, url: `${RELEASES}assets/${asset.id}?${query}` }
   }
   throw Error(
     tag ? `${tag} has no firmware for this display.` : 'No release has firmware for this display.',
@@ -73,24 +73,24 @@ export function fromBuild(build: unknown, id: string): Image {
   const image = { version: 'build ' + id.split(':')[0], ...file(asset, MAX_IMAGE) }
   if (!object(build.storage) || build.storage.format !== 'tar.zst') {
     check(Number.isSafeInteger(asset.id), 'The preview build has an invalid file.')
-    return { ...image, url: `${API}preview-assets/${asset.id}` }
+    return { ...image, url: `${PREVIEWS}preview-assets/${asset.id}` }
   }
   return {
     ...image,
-    url: `${API}preview-archives/${encodeURIComponent(id)}`,
+    url: `${PREVIEWS}preview-archives/${encodeURIComponent(id)}`,
     archive: { ...file(build.storage, MAX_ARCHIVE), member: `firmware-${asset.variant}.uf2` },
   }
 }
-async function answer(path: string, signal: AbortSignal) {
-  const response = await fetch(API + path, { signal })
+async function answer(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal })
   if (response.status === 404) throw Error('The flasher does not have this build.')
   check(response.ok, `The list of firmware did not load (${response.status}).`)
   return (await response.json()) as unknown
 }
 export async function locate(firmware: Firmware | undefined, signal: AbortSignal) {
   return firmware?.source === 'preview'
-    ? fromBuild(await answer('previews/' + encodeURIComponent(firmware.id), signal), firmware.id)
-    : fromReleases(await answer('releases', signal), firmware?.id)
+    ? fromBuild(await answer(PREVIEWS + 'previews/' + encodeURIComponent(firmware.id), signal), firmware.id)
+    : fromReleases(await answer(RELEASES + 'releases', signal), firmware?.id)
 }
 
 export function unpack(archive: Bytes, member: string, size: number): Bytes {
