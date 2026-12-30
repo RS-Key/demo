@@ -73,6 +73,13 @@ test('a link from the flasher opens the emulator with its build', async ({ page 
   await expect(live(page)).toBeHidden()
 })
 
+test('a preview link on a fresh board downloads the selected image from the flasher', async ({ page }) => {
+  const { seen } = await flasher(page)
+  await page.goto('/?preview=49474697139%3A1')
+  await expect(live(page).getByText(BOOTLOADER)).toBeVisible({ timeout: 20000 })
+  expect(seen).toEqual(['/api/previews/49474697139%3A1', '/api/preview-assets/9'])
+})
+
 test('the emulator recovers from a failed download and keeps the firmware', async ({ page }) => {
   const { seen, state } = await flasher(page)
   state.down = true

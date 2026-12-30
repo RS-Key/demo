@@ -159,9 +159,9 @@ Passkey providers may sync credentials independently.
 The application calls native WebAuthn and Web Crypto. It sends no ceremony data to a backend.
 Scripts, fonts, icons and verifier libraries ship with the static build. A restrictive CSP
 blocks network APIs and third-party scripts on the page. The emulator runs in a worker. Only this
-worker uses the network. It downloads releases from `flash.rskey.dev`. For preview builds
-it contacts `rskey.fob.wtf` and `rskey-assets.cofob.dev`. It checks the size and SHA-256
-of each download before running the firmware.
+worker uses the network. It downloads releases and previews from `flash.rskey.dev`.
+It checks the size and SHA-256 of both the archive and the extracted firmware
+for archived previews. It checks individual images before running them too.
 
 The emulated key has no secure hardware. Its private keys and PIN data are in IndexedDB without
 protection. Use it for test accounts only. The RP ID is pinned to the current hostname.

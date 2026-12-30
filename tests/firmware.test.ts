@@ -41,7 +41,7 @@ test('the newest stable release with a display image is the default', () => {
   assert.throws(() => fromReleases(list, 'v0.4.10'), /needs v0.4.11/)
 })
 
-test('release and preview requests go to their respective hosts', async (t) => {
+test('the project flasher serves both releases and previews', async (t) => {
   const calls: string[] = []
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     calls.push(url)
@@ -52,9 +52,9 @@ test('release and preview requests go to their respective hosts', async (t) => {
   const { signal } = new AbortController()
   const latest = await locate(undefined, signal)
   const preview = await locate({ source: 'preview', id: '12:1' }, signal)
-  assert.deepEqual(calls, ['https://flash.rskey.dev/api/releases', 'https://rskey.fob.wtf/api/previews/12%3A1'])
+  assert.deepEqual(calls, ['https://flash.rskey.dev/api/releases', 'https://flash.rskey.dev/api/previews/12%3A1'])
   assert.equal(new URL(latest.url).origin, 'https://flash.rskey.dev')
-  assert.equal(new URL(preview.url).origin, 'https://rskey.fob.wtf')
+  assert.equal(new URL(preview.url).origin, 'https://flash.rskey.dev')
 })
 
 test('releases before v0.4.11 do not run', () => {
@@ -77,11 +77,11 @@ test('a preview build is one file or an archive', () => {
     version: 'build 12',
     size: 6,
     sha256: hash,
-    url: 'https://rskey.fob.wtf/api/preview-assets/8',
+    url: 'https://flash.rskey.dev/api/preview-assets/8',
   })
   const storage = { format: 'tar.zst', size: 9, sha256: hash }
   const packed = fromBuild({ assets, storage }, '12:1')
-  assert.equal(packed.url, 'https://rskey.fob.wtf/api/preview-archives/12%3A1')
+  assert.equal(packed.url, 'https://flash.rskey.dev/api/preview-archives/12%3A1')
   assert.equal(packed.archive?.member, 'firmware-board-waveshare-touch-lcd.uf2')
   assert.throws(() => fromBuild({ assets: assets.slice(0, 1) }, '12:1'), /no firmware for this display/)
 })

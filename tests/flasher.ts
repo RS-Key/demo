@@ -18,12 +18,11 @@ export async function flasher(page: Page, firmware = image) {
   const seen: string[] = []
   const state = { down: false }
   await page.context().route(/^https:/, (route) => {
-    const { hostname, pathname } = new URL(route.request().url())
+    const { origin, pathname } = new URL(route.request().url())
     seen.push(pathname)
     if (state.down) return route.abort()
     const headers = { 'access-control-allow-origin': '*' }
-    const preview = pathname.startsWith('/api/preview')
-    if (hostname !== (preview ? 'rskey.fob.wtf' : 'flash.rskey.dev')) return route.abort()
+    if (origin !== 'https://flash.rskey.dev') return route.abort()
     if (pathname === '/api/releases') {
       const releases = ['v0.5.1', 'v0.5.0'].map((tag, id) => ({
         tag,
