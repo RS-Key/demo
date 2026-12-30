@@ -12,6 +12,9 @@ const ready = (page: Page) =>
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
+// The WebGL tests share CPU rendering with SwiftShader on the Pages runner.
+test.describe.configure({ mode: 'default' })
+
 test.beforeEach(async ({ page }) => {
   await flasher(page)
 })
